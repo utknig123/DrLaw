@@ -1,14 +1,29 @@
+# Secrets & credentials — never commit these
 .env
+.env.*
+*.env.local
+.env.production
+/backend/.env
+*.pem
+*.key
+credentials.json
+secrets.json
+
+# Python
 __pycache__/
 *.pyc
 *.pyo
 *.pyd
-storage/
-*.env.local
-.env.production
-
 .venv
-
 /backend/.venv
-/backend/.env
+
+# Generated / runtime data
+storage/
+backend/storage/
+
+# OS & editor noise
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
 

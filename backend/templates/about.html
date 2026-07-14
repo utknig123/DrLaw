@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>About | DrLaw</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;700&family=Cormorant+Garamond:wght@400;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/infopage.css') }}">
+</head>
+<body>
+
+    <div class="info-bg"></div>
+
+    <div class="doodles">
+        <span>⚖</span><span>§</span><span>🏛</span><span>📜</span><span>⚖</span>
+    </div>
+
+    <nav class="info-nav">
+        <a href="{{ url_for('index') }}" class="back-home">← Back to Home</a>
+    </nav>
+
+    <div class="info-container">
+
+        <div class="eyebrow">ABOUT</div>
+        <h1>Behind <span>DrLaw.</span></h1>
+        <p class="updated">Legal guidance made simple, for everyone.</p>
+
+        <div class="info-card">
+            <h2>What is DrLaw?</h2>
+            <p>DrLaw is an AI-powered legal assistant that helps everyday people understand their rights and options — in plain language, across 11 Indian languages. It combines large language models with a retrieval system built on real legal reference documents, so answers stay grounded in actual law.</p>
+            <p>Housing, employment, consumer rights, family matters, police procedures, property — describe your situation and DrLaw explains the law, the steps you can take, and the documents you'll need.</p>
+        </div>
+
+        <div class="info-card profile-card">
+            <div class="profile-avatar">U</div>
+            <div class="profile-info">
+                <h2>Made by utk</h2>
+                <p class="tagline"><strong>Utkarsh Nigam</strong> — creator &amp; developer of DrLaw</p>
+                <div class="contact-links">
+                    <a href="mailto:drlawbyutk@gmail.com">✉ drlawbyutk@gmail.com</a>
+                    <a href="https://www.linkedin.com/in/utkarsh-nigam-051503225/" target="_blank" rel="noopener">in LinkedIn</a>
+                    <a href="https://github.com/utknig123" target="_blank" rel="noopener">⌥ GitHub</a>
+                </div>
+            </div>
+        </div>
+
+        <div class="info-card">
+            <h2>The Stack</h2>
+            <ul>
+                <li><strong>AI</strong> — Groq-hosted LLM for answers, with a fine-tuned critique model for quality control.</li>
+                <li><strong>RAG</strong> — sentence-transformer embeddings + FAISS index over Indian legal documents.</li>
+                <li><strong>Backend</strong> — Flask + Supabase (auth, conversations, storage).</li>
+                <li><strong>Languages</strong> — English, हिन्दी, मराठी, தமிழ், తెలుగు, বাংলা, ગુજરાતી, ಕನ್ನಡ, മലയാളം, ਪੰਜਾਬੀ, ଓଡ଼ିଆ.</li>
+            </ul>
+        </div>
+
+        <div class="info-card">
+            <h2>Get in Touch</h2>
+            <p>Found a bug, have a feature idea, or want to collaborate? Reach out at <a href="mailto:drlawbyutk@gmail.com">drlawbyutk@gmail.com</a> — feedback is always welcome.</p>
+        </div>
+
+        <div class="info-footer">
+            <a href="{{ url_for('privacy_page') }}">Privacy</a> ·
+            <a href="{{ url_for('terms_page') }}">Terms</a> ·
+            <a href="{{ url_for('about_page') }}">About</a>
+            <p>© 2026 DrLaw</p>
+        </div>
+
+    </div>
+
+</body>
+</html>

@@ -1,0 +1,724 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+
+<meta charset="UTF-8">
+<meta name="viewport"
+content="width=device-width,initial-scale=1">
+
+<title>DrLaw</title>
+
+<link rel="preconnect"
+href="https://fonts.googleapis.com">
+
+<link rel="preconnect"
+href="https://fonts.gstatic.com"
+crossorigin>
+
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;700&family=Cormorant+Garamond:wght@400;600;700&display=swap"
+rel="stylesheet">
+
+<link rel="stylesheet"
+href="{{ url_for('static', filename='css/style.css') }}">
+
+<link rel="stylesheet"
+href="{{ url_for('static', filename='css/animations.css') }}">
+
+</head>
+
+<body>
+
+    <!-- DOODLES (same as chat page) -->
+    <div class="doodles">
+        <span>⚖</span>
+        <span>§</span>
+        <span>🏛</span>
+        <span>📜</span>
+        <span>⚖</span>
+    </div>
+
+    <div class="mouse-glow"></div>
+
+<!-- LOADER -->
+
+<div class="loader">
+
+    <div class="loader-logo">
+
+       <img
+            src="{{ url_for('static', filename='assets/DrLaw.svg') }}"
+            alt="DrLaw Logo"
+            class="logo-svg">
+
+
+    </div>
+
+    <h2>
+        DrLaw
+    </h2>
+
+</div>
+
+<!-- CUSTOM CURSOR -->
+
+<div class="cursor"></div>
+
+<!-- SCROLL PROGRESS -->
+
+<div class="progress"></div>
+
+<div class="noise"></div>
+
+<!-- BACKGROUND GLOW -->
+
+<div class="bg-glow glow1"></div>
+<div class="bg-glow glow2"></div>
+
+<!-- NAVBAR -->
+
+<nav class="navbar">
+
+<div class="logo">
+
+<div class="logo-circle">
+
+<img
+            src="{{ url_for('static', filename='assets/DrLaw.svg') }}"
+            alt="DrLaw Logo"
+            class="logo-svg">
+
+</div>
+
+<span>DrLaw</span>
+
+</div>
+
+
+<div class="auth-buttons">
+
+    <button
+    class="login-btn"
+    onclick=
+    "window.location.href='{{ url_for('login') }}'">
+
+        Login
+
+    </button>
+
+    <button
+    class="nav-button"
+    onclick=
+    "window.location.href='{{ url_for('signup') }}'">
+
+        Get Started
+
+    </button>
+
+</div>
+
+</nav>
+
+<!-- HERO -->
+
+<section class="hero">
+
+<div class="hero-left">
+
+<div class="eyebrow">
+
+Legal guidance made simple
+
+</div>
+
+<h1>
+
+Your legal questions,
+
+<span>answered clearly.</span>
+
+</h1>
+
+<p>
+
+Understand your rights,
+explore your options,
+and get clear legal guidance
+for everyday situations.
+
+</p>
+
+<div class="hero-buttons">
+
+<button class="primary"
+onclick="window.location.href='{{ url_for('signup') }}'">
+
+See how it works
+
+</button>
+
+</div>
+
+</div>
+
+<div class="hero-right">
+
+<div class="orbital">
+
+<div class="ring ring1"></div>
+<div class="ring ring2"></div>
+
+<div class="center">
+
+<img
+            src="{{ url_for('static', filename='assets/DrLaw.svg') }}"
+            alt="DrLaw Logo"
+            class="logo-svg">
+
+
+</div>
+
+<div class="orbit icon1">§</div>
+<div class="orbit icon2">📜</div>
+<div class="orbit icon3">🏛</div>
+<div class="orbit icon4">⚖</div>
+
+</div>
+
+</div>
+
+</section>
+
+<!-- TRUST -->
+
+<section class="trust">
+
+<div class="trust-card">
+
+<h3>Clear Language</h3>
+
+<p>
+No complicated legal jargon.
+</p>
+
+</div>
+
+<div class="trust-card">
+
+<h3>Private</h3>
+
+<p>
+Your conversations stay private.
+</p>
+
+</div>
+
+<div class="trust-card">
+
+<h3>Reliable Sources</h3>
+
+<p>
+Built on legal references.
+</p>
+
+</div>
+
+<div class="trust-card">
+
+<h3>24/7</h3>
+
+<p>
+Get help whenever you need it.
+</p>
+
+</div>
+
+</section>
+
+
+<!-- HOW IT WORKS -->
+
+<section class="workflow">
+
+<div class="section-header">
+
+<div class="eyebrow">
+HOW IT WORKS
+</div>
+
+<h2>
+
+Legal guidance,
+<span>simplified.</span>
+
+</h2>
+
+</div>
+
+<div class="workflow-grid">
+
+<div class="work-card reveal">
+
+<div class="number">
+01
+</div>
+
+<h3>
+Describe your situation
+</h3>
+
+<p>
+Explain your problem in plain language,
+just like talking to a person.
+</p>
+
+</div>
+
+<div class="work-card reveal">
+
+<div class="number">
+02
+</div>
+
+<h3>
+Understand your rights
+</h3>
+
+<p>
+Get legal information and
+understand applicable laws.
+</p>
+
+</div>
+
+<div class="work-card reveal">
+
+<div class="number">
+03
+</div>
+
+<h3>
+Explore your options
+</h3>
+
+<p>
+Learn possible next steps
+and actions available to you.
+</p>
+
+</div>
+
+<div class="work-card reveal">
+
+<div class="number">
+04
+</div>
+
+<h3>
+Take informed decisions
+</h3>
+
+<p>
+Make decisions with clarity
+and confidence.
+</p>
+
+</div>
+
+</div>
+
+</section>
+
+<!-- LEGAL CATEGORIES -->
+
+<section class="categories">
+
+<div class="section-header">
+
+<div class="eyebrow">
+COMMON LEGAL ISSUES
+</div>
+
+<h2>
+
+Get help with
+<span>everyday legal questions.</span>
+
+</h2>
+
+</div>
+
+<div class="bento">
+
+<div class="category large reveal">
+
+<h3>
+🏠 Housing & Rent
+</h3>
+
+<p>
+Rent increases, eviction,
+tenant rights, maintenance.
+</p>
+
+</div>
+
+<div class="category reveal">
+
+<h3>
+💼 Employment
+</h3>
+
+<p>
+Salary disputes,
+contracts,
+termination.
+</p>
+
+</div>
+
+<div class="category reveal">
+
+<h3>
+🛒 Consumer Rights
+</h3>
+
+<p>
+Refunds,
+fraud,
+online purchases.
+</p>
+
+</div>
+
+<div class="category reveal">
+
+<h3>
+👨‍👩‍👧 Family
+</h3>
+
+<p>
+Marriage,
+divorce,
+inheritance.
+</p>
+
+</div>
+
+<div class="category reveal">
+
+<h3>
+🚔 Police Rights
+</h3>
+
+<p>
+Arrests,
+complaints,
+legal protections.
+</p>
+
+</div>
+
+<div class="category large reveal">
+
+<h3>
+🏡 Property
+</h3>
+
+<p>
+Registration,
+ownership,
+transfers,
+documentation.
+</p>
+
+</div>
+
+</div>
+
+</section>
+
+<section class="demo">
+
+<div class="section-header">
+
+<div class="eyebrow">
+EXAMPLE CONVERSATION
+</div>
+
+<h2>
+
+See how
+<span>DrLaw helps.</span>
+
+</h2>
+
+</div>
+
+<div class="chat-window">
+
+<div class="message user">
+
+My employer hasn't paid my
+salary for two months.
+
+</div>
+
+<div class="message ai">
+
+You generally have the right
+to receive your salary on time.
+
+Possible options:
+
+• Send a legal notice
+
+• File a labour complaint
+
+• Approach labour authorities
+
+Relevant laws:
+
+Payment of Wages Act
+Industrial Disputes Act
+
+</div>
+
+</div>
+
+</section>
+<!-- KNOWLEDGE NETWORK -->
+
+<section class="knowledge">
+
+    <div class="section-header">
+
+        <div class="eyebrow">
+            LEGAL KNOWLEDGE
+        </div>
+
+        <h2>
+            Connected legal
+            <span>understanding.</span>
+        </h2>
+
+    </div>
+
+    <div class="knowledge-container">
+
+        <div class="legal-orb">
+
+            <div class="core">
+               <img
+            src="{{ url_for('static', filename='assets/DrLaw.svg') }}"
+            alt="DrLaw Logo"
+            class="logo-svg">
+
+            </div>
+
+            <div class="node node1">
+                Housing
+            </div>
+
+            <div class="node node2">
+                Employment
+            </div>
+
+            <div class="node node3">
+                Property
+            </div>
+
+            <div class="node node4">
+                Family
+            </div>
+
+            <div class="node node5">
+                Consumer
+            </div>
+
+            <div class="node node6">
+                Rights
+            </div>
+
+        </div>
+
+    </div>
+
+</section>
+<section class="stats">
+
+    <div class="stat-card">
+
+        <h1>24/7</h1>
+
+        <p>
+            Legal assistance available
+        </p>
+
+    </div>
+
+    <div class="stat-card">
+
+        <h1>100%</h1>
+
+        <p>
+            Private conversations
+        </p>
+
+    </div>
+
+    <div class="stat-card">
+
+        <h1>10</h1>
+
+        <p>
+           Languages Supported
+        </p>
+
+    </div>
+
+    <div class="stat-card">
+
+        <h1>Verified</h1>
+
+        <p>
+            Legal references
+        </p>
+
+    </div>
+
+</section>
+<section class="testimonials">
+
+    <div class="section-header">
+
+        <div class="eyebrow">
+            EXPERIENCES
+        </div>
+
+        <h2>
+            What people
+            <span>say.</span>
+        </h2>
+
+    </div>
+
+    <div class="testimonial-slider">
+
+        <div class="testimonial">
+
+            <p>
+
+                "DrLaw helped me understand
+                my tenant rights in minutes."
+
+            </p>
+
+            <span>
+                — Priya, Pune
+            </span>
+
+        </div>
+
+        <div class="testimonial">
+
+            <p>
+
+                "I finally understood
+                what my employer legally owed me."
+
+            </p>
+
+            <span>
+                — Aman, Delhi
+            </span>
+
+        </div>
+
+        <div class="testimonial">
+
+            <p>
+
+                "Legal language finally
+                made sense."
+
+            </p>
+
+            <span>
+                — Sarah, Bangalore
+            </span>
+
+        </div>
+
+    </div>
+
+</section>
+<section class="cta-section">
+
+    <h2>
+
+        Need clarity on
+        a legal issue?
+
+    </h2>
+
+    <h1>
+
+        <span>
+            Start the conversation.
+        </span>
+
+    </h1>
+
+    <button
+onclick="window.location.href='{{ url_for('signup') }}'">
+
+Get Started
+
+</button>
+
+</section>
+<footer>
+
+    <div class="footer-logo">
+
+        ⚖ DrLaw
+
+    </div>
+
+    <div class="footer-links">
+
+        <a href="{{ url_for('privacy_page') }}">
+            Privacy
+        </a>
+
+        <a href="{{ url_for('terms_page') }}">
+            Terms
+        </a>
+
+        <a href="{{ url_for('about_page') }}">
+            About
+        </a>
+
+    </div>
+
+    <p>
+
+        © 2026 DrLaw
+
+    </p>
+
+</footer>
+
+<script src="https://unpkg.com/@studio-freight/lenis@1.0.42/dist/lenis.min.js"></script>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
+
+<script src="{{ url_for('static', filename='js/app.js') }}"></script>
+
+
+
+</body>
+</html>

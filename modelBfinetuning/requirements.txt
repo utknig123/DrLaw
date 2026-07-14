@@ -1,0 +1,30 @@
+# EXACT VERSIONS - TESTED AND WORKING TOGETHER
+# These versions are compatible with backend torch==2.2.0
+
+# NumPy - MUST be <2.0 for torch 2.2.0
+numpy==1.24.3
+
+# Core ML - match backend exactly
+torch==2.2.0
+torchvision==0.17.0
+
+# Transformers - exact compatible version
+transformers==4.45.0
+tokenizers==0.15.0
+
+# LoRA fine-tuning
+peft==0.10.0
+
+# Dataset handling
+datasets==2.14.0
+accelerate==0.29.0
+pyarrow==12.0.1
+
+# Compatible dependencies for backend
+fsspec==2024.6.1
+httpx==0.23.3
+
+# Utilities
+requests==2.31.0
+python-dotenv==1.0.0
+packaging>=20.0

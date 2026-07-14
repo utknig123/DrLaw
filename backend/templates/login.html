@@ -1,218 +1,219 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
-  <meta charset="UTF-8"/>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>Sign Up Page</title>
-  <link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-  <style>
-    * {
-      margin: 0;
-      padding: 0;
-      box-sizing: border-box;
-      font-family: 'Urbanist', sans-serif;
-    }
 
-    body, html {
-      width: 100%;
-      height: 100%;
-      overflow: hidden;
-    }
+    <meta charset="UTF-8">
 
-    .background {
-      position: absolute;
-      top: 0;
-      left: 0;
-      width: 100%;
-      height: 100%;
-      z-index: -1;
-      object-fit: cover;
-    }
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1.0">
 
-    .container {
-      width: 100%;
-      height: 100%;
-      padding: 32px 0;
-      display: flex;
-      justify-content: center;
-      align-items: center;
-    }
+    <title>Login | DrLaw</title>
 
-    .form-wrapper {
-      backdrop-filter: blur(3.65px);
-      background: rgba(32, 34, 35, 0.5);
-      border-radius: 8px;
-      outline: 1px solid #313335;
-      padding: 44px 60px;
-      max-width: 485.5px;
-      width: 90%;
-      display: flex;
-      justify-content: center;
-      align-items: center;
-    }
+    <link
+        rel="preconnect"
+        href="https://fonts.googleapis.com">
 
-    .form-card {
-      width: 396px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 14px;
-      color: white;
-    }
+    <link
+        rel="preconnect"
+        href="https://fonts.gstatic.com"
+        crossorigin>
 
-    .logo {
-      width: 100px;
-      height: 105px;
-    }
+    <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;700&family=Cormorant+Garamond:wght@400;600;700&display=swap"
+        rel="stylesheet">
 
-    .byline {
-      text-align: center;
-      font-size: 16px;
-      font-weight: 500;
-    }
+    <link
+        rel="stylesheet"
+        href="{{ url_for('static', filename='css/auth.css') }}">
 
-    .form {
-      width: 100%;
-      display: flex;
-      flex-direction: column;
-      gap: 20px;
-      align-items: stretch;
-    }
+    <style>
+        .form-error{
+            display:none;
+            padding:12px 16px;
+            border-radius:12px;
+            background:rgba(255,77,157,.08);
+            border:1px solid rgba(255,77,157,.35);
+            color:#ff9ec9;
+            font-size:14px;
+            line-height:1.5;
+        }
+        .form-error.show{ display:block; }
+        button[disabled]{ opacity:.6; cursor:not-allowed; }
 
-    label {
-      font-size: 16px;
-      font-weight: 500;
-    }
+        /* Google sign-in */
+        .divider{
+            display:flex;
+            align-items:center;
+            gap:12px;
+            color:#888;
+            font-size:12px;
+            letter-spacing:.1em;
+            text-transform:uppercase;
+        }
+        .divider::before,
+        .divider::after{
+            content:"";
+            flex:1;
+            height:1px;
+            background:rgba(255,255,255,.1);
+        }
+        .google-btn{
+            display:flex;
+            align-items:center;
+            justify-content:center;
+            gap:12px;
+            width:100%;
+            padding:16px;
+            border-radius:15px;
+            background:rgba(255,255,255,.05);
+            border:1px solid rgba(255,255,255,.12);
+            color:white;
+            font-size:15px;
+            font-weight:500;
+            text-decoration:none;
+            transition:.3s;
+        }
+        .google-btn:hover{
+            transform:translateY(-3px);
+            background:rgba(255,255,255,.09);
+            box-shadow:0 10px 40px rgba(108,124,255,.2);
+        }
+        .google-btn svg{ width:20px; height:20px; flex-shrink:0; }
+    </style>
 
-    input {
-      height: 40px;
-      padding: 12px 17px;
-      font-size: 12px;
-      font-weight: 500;
-      color: #000000;
-      background: white;
-      border: 2px solid white;
-      border-radius: 6px;
-      outline: none;
-    }
-
-    .signup-btn {
-      height: 40px;
-      background: linear-gradient(131deg, #F13C3C 0%, #4173C5 100%);
-      border-radius: 6px;
-      color: white;
-      font-size: 16px;
-      font-weight: 500;
-      border: none;
-      cursor: pointer;
-    }
-
-    .divider {
-      text-align: center;
-      color: white;
-      font-size: 16px;
-      font-weight: 500;
-    }
-
-    .google-btn {
-      position: relative;
-      height: 40px;
-      width: 100%;
-      background: white;
-      border-radius: 6px;
-      border: none;
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      gap: 10px;
-      font-size: 16px;
-      font-weight: 500;
-      cursor: pointer;
-      text-decoration: none;
-      color: #444;
-    }
-
-    .google-btn img {
-      width: 25px;
-      height: 25px;
-    }
-
-    .login-text {
-      margin-top: 20px;
-      text-align: center;
-      font-size: 16px;
-      font-weight: 500;
-      color: white;
-    }
-
-    .login-text a {
-      color: #3E6FEA;
-      text-decoration: underline;
-    }
-    
-    .alert {
-      padding: 12px;
-      margin-bottom: 20px;
-      border-radius: 4px;
-      border-left: 4px solid;
-      width: 100%;
-    }
-    
-    .alert-success {
-      background-color: rgba(40, 167, 69, 0.2);
-      border-left-color: #28a745;
-      color: #aeffc3;
-    }
-    
-    .alert-danger {
-      background-color: rgba(220, 53, 69, 0.2);
-      border-left-color: #dc3545;
-      color: #ffc3c8;
-    }
-  </style>
 </head>
+
 <body>
-  <!-- Background as image -->
-  <img class="background" src="{{ url_for('static', filename='Background.jpg') }}" alt="Background Image"/>
 
-  <div class="container">
-    <div class="form-wrapper">
-      <div class="form-card">
-        <img class="logo" src="{{ url_for('static', filename='Logo.jpg') }}" alt="Logo"/>
+<!-- DOODLES (same as chat page) -->
+<div class="doodles">
+    <span>⚖</span>
+    <span>§</span>
+    <span>🏛</span>
+    <span>📜</span>
+    <span>⚖</span>
+</div>
 
-        <div class="byline">by Utk</div>
-        
-        {% with messages = get_flashed_messages(with_categories=true) %}
-          {% if messages %}
-            {% for category, message in messages %}
-              <div class="alert alert-{{ category }}">{{ message }}</div>
-            {% endfor %}
-          {% endif %}
-        {% endwith %}
+    <nav class="auth-nav">
 
-        <form class="form" action="{{ url_for('login') }}" method="post">
-          <label for="email">Email</label>
-          <input id="email" name="email" type="email" placeholder="Enter your email.." required />
+    <a
+        href="{{ url_for('index') }}"
+        class="back-home">
 
-          <label for="password">Password</label>
-          <input id="password" name="password" type="password" placeholder="Enter your password..." required />
+        ← Back to Home
 
-          <button type="submit" class="signup-btn">Login</button>
+    </a>
 
-          <div class="divider">or</div>
 
-          <a href="{{ url_for('google_login') }}" class="google-btn">
-            <i class="fab fa-google"></i>
-            Continue with Google
-          </a>
-        </form>
 
-        <p class="login-text">
-          Don't have an account? <a href="{{ url_for('signup') }}">Sign Up</a>
-        </p>
-      </div>
+</nav>
+
+    <!-- Background -->
+    <div class="auth-bg"></div>
+
+    <!-- Main Container -->
+    <div class="auth-container">
+
+        <!-- Left Section -->
+        <div class="auth-left">
+<div class="logo">
+
+    <img
+        src="{{ url_for('static', filename='assets/DrLaw.svg') }}"
+        alt="DrLaw Logo"
+        class="logo-svg">
+
+    <span class="logo-text">
+
+        DrLaw
+
+    </span>
+
+</div>
+
+            <h1>
+                Welcome back.
+            </h1>
+
+            <p>
+                Continue your legal
+                conversations.
+            </p>
+
+        </div>
+
+        <!-- Login Card -->
+        <div class="auth-card">
+
+            <h2>
+                Sign In
+            </h2>
+
+            <!-- CORRECT FORM -->
+            <form id="loginForm">
+
+                <div class="form-error" id="formError">
+                    {%- with messages = get_flashed_messages(with_categories=true) -%}
+                        {%- if messages -%}{{ messages[0][1] }}{%- endif -%}
+                    {%- endwith -%}
+                </div>
+
+                <input
+                    type="email"
+                    name="email"
+                    placeholder="Email"
+                    autocomplete="email"
+                    required>
+
+                <input
+                    type="password"
+                    name="password"
+                    placeholder="Password"
+                    autocomplete="current-password"
+                    required>
+
+                <button
+                    type="submit">
+
+                    Sign In
+
+                </button>
+
+                <div class="divider">or</div>
+
+                <a class="google-btn" href="{{ url_for('google_login') }}">
+                    <svg viewBox="0 0 48 48" aria-hidden="true">
+                        <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+                        <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+                        <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+                        <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+                    </svg>
+                    Sign in with Google
+                </a>
+
+            </form>
+
+            <div class="bottom">
+
+                New here?
+
+                <a href="{{ url_for('signup') }}">
+                    Create account
+                </a>
+
+            </div>
+
+        </div>
+
     </div>
-  </div>
+
+    <!-- Scripts -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+
+    <script src="{{ url_for('static', filename='js/auth.js') }}"></script>
+
 </body>
+
 </html>

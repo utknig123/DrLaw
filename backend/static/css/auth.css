@@ -1,0 +1,632 @@
+/* =====================================
+   RESET
+===================================== */
+
+*{
+    margin:0;
+    padding:0;
+    box-sizing:border-box;
+}
+
+:root{
+
+    --bg:#090A0F;
+
+    --surface:
+    rgba(255,255,255,.03);
+
+    --border:
+    rgba(255,255,255,.08);
+
+    --text:#FFFFFF;
+
+    --secondary:#A0A6B5;
+
+    --pink:#FF4D9D;
+
+    --blue:#6C7CFF;
+}
+
+
+/* =====================================
+   BODY
+===================================== */
+
+body{
+
+    margin:0;
+
+    min-height:100vh;
+
+    background:var(--bg);
+
+    font-family:
+    "Inter",
+    sans-serif;
+
+    overflow:hidden;
+
+    color:white;
+}
+
+
+/* =====================================
+   BACKGROUND
+===================================== */
+
+.auth-bg{
+
+    position:fixed;
+
+    inset:0;
+
+    z-index:-2;
+
+    background:
+
+    radial-gradient(
+        circle at 20% 30%,
+        rgba(255,77,157,.2),
+        transparent
+    ),
+
+    radial-gradient(
+        circle at 80% 70%,
+        rgba(108,124,255,.2),
+        transparent
+    );
+}
+
+
+/* =====================================
+   CONTAINER
+===================================== */
+
+.auth-container{
+
+    min-height:100vh;
+
+    display:flex;
+
+    align-items:center;
+
+    justify-content:center;
+
+    gap:100px;
+
+    padding:50px;
+}
+
+
+/* =====================================
+   LEFT SIDE
+===================================== */
+
+.auth-left{
+
+    width:450px;
+
+    color:white;
+}
+
+.logo{
+
+    font-size:28px;
+
+    font-weight:700;
+
+    margin-bottom:40px;
+}
+
+.auth-left h1{
+
+    font-size:72px;
+
+    line-height:.95;
+
+    font-family:
+    "Cormorant Garamond",
+    serif;
+
+    margin-bottom:30px;
+}
+
+.auth-left p{
+
+    font-size:18px;
+
+    color:var(--secondary);
+
+    line-height:1.8;
+}
+
+
+/* =====================================
+   CARD
+===================================== */
+
+.auth-card{
+
+    width:450px;
+
+    padding:50px;
+
+    border-radius:30px;
+
+    background:
+    var(--surface);
+
+    backdrop-filter:
+    blur(30px);
+
+    border:
+    1px solid
+    var(--border);
+
+    box-shadow:
+    0 20px 80px
+    rgba(0,0,0,.3);
+
+    transition:.4s;
+}
+
+.auth-card:hover{
+
+    transform:
+    translateY(-5px);
+
+    box-shadow:
+    0 30px 100px
+    rgba(255,77,157,.1);
+}
+
+
+/* =====================================
+   HEADING
+===================================== */
+
+.auth-card h2{
+
+    margin-bottom:30px;
+
+    font-size:36px;
+
+    font-family:
+    "Cormorant Garamond",
+    serif;
+}
+
+
+/* =====================================
+   FORM
+===================================== */
+
+form{
+
+    display:flex;
+
+    flex-direction:column;
+
+    gap:20px;
+}
+
+
+/* =====================================
+   INPUTS
+===================================== */
+
+input{
+
+    width:100%;
+
+    padding:18px;
+
+    background:
+    rgba(255,255,255,.04);
+
+    border:
+    1px solid
+    rgba(255,255,255,.05);
+
+    border-radius:15px;
+
+    color:white;
+
+    font-size:16px;
+
+    outline:none;
+
+    transition:.3s;
+}
+
+input::placeholder{
+
+    color:#888;
+}
+
+input:focus{
+
+    border-color:
+    rgba(255,77,157,.5);
+
+    box-shadow:
+    0 0 20px
+    rgba(255,77,157,.15);
+}
+
+
+/* =====================================
+   BUTTON
+===================================== */
+
+button{
+
+    width:100%;
+
+    padding:18px;
+
+    border:none;
+
+    border-radius:15px;
+
+    background:
+    linear-gradient(
+        90deg,
+        var(--pink),
+        var(--blue)
+    );
+
+    color:white;
+
+    font-size:16px;
+
+    font-weight:600;
+
+    cursor:pointer;
+
+    transition:.3s;
+}
+
+button:hover{
+
+    transform:
+    translateY(-3px);
+
+    box-shadow:
+    0 10px 40px
+    rgba(255,77,157,.3);
+}
+
+
+/* =====================================
+   FOOTER TEXT
+===================================== */
+
+.bottom{
+
+    margin-top:30px;
+
+    text-align:center;
+
+    color:var(--secondary);
+}
+
+.bottom a{
+
+    color:var(--pink);
+
+    text-decoration:none;
+
+    margin-left:5px;
+
+    transition:.3s;
+}
+
+.bottom a:hover{
+
+    color:var(--blue);
+}
+
+
+/* =====================================
+   MOBILE
+===================================== */
+
+@media(max-width:1000px){
+
+    .auth-container{
+
+        flex-direction:column;
+
+        gap:50px;
+
+        padding:40px;
+    }
+
+    .auth-left{
+
+        width:100%;
+
+        text-align:center;
+    }
+
+    .auth-left h1{
+
+        font-size:50px;
+    }
+
+    .auth-card{
+
+        width:100%;
+        max-width:450px;
+    }
+
+}
+
+.auth-nav{
+
+    position:fixed;
+
+    top:0;
+    left:0;
+    right:0;
+
+    padding:
+    30px
+    50px;
+
+    display:flex;
+
+    justify-content:
+    space-between;
+
+    align-items:center;
+
+    z-index:1000;
+}
+
+.back-home{
+
+    color:white;
+
+    text-decoration:none;
+
+    padding:
+    12px
+    20px;
+
+    border-radius:30px;
+
+    background:
+    rgba(255,255,255,.03);
+
+    border:
+    1px solid
+    rgba(255,255,255,.08);
+
+    transition:.3s;
+}
+
+.back-home:hover{
+
+    transform:
+    translateX(-5px);
+
+    background:
+    rgba(255,255,255,.06);
+}
+/* =====================================
+   DRLAW LOGO
+===================================== */
+
+.logo{
+
+    display:flex;
+
+    align-items:center;
+
+    gap:10px;
+
+    margin-bottom:40px;
+
+    user-select:none;
+}
+
+
+/* =====================================
+   SVG LOGO
+===================================== */
+
+.logo-svg{
+
+    width:56px;
+
+    height:56px;
+
+    object-fit:contain;
+
+    display:block;
+
+    margin-right:4px;   /* adjust this */
+
+    flex-shrink:0;
+
+    filter:
+        drop-shadow(
+            0 0 15px
+            rgba(255,77,157,.15)
+        );
+
+    transition:
+        transform .4s ease,
+        filter .4s ease;
+}
+
+
+/* =====================================
+   DRLAW TEXT
+===================================== */
+
+.logo-text{
+
+    font-family:
+        "Cormorant Garamond",
+        serif;
+
+    font-size:42px;
+
+    font-weight:700;
+
+    line-height:1;
+
+    letter-spacing:-1px;
+
+    background:
+        linear-gradient(
+            90deg,
+            #FFFFFF,
+            #E8E8E8
+        );
+
+    -webkit-background-clip:text;
+
+    -webkit-text-fill-color:
+        transparent;
+}
+
+
+/* =====================================
+   HOVER EFFECT
+===================================== */
+
+.logo:hover .logo-svg{
+
+    transform:
+        scale(1.05)
+        rotate(3deg);
+
+    filter:
+        drop-shadow(
+            0 0 25px
+            rgba(255,77,157,.3)
+        )
+        drop-shadow(
+            0 0 40px
+            rgba(108,124,255,.15)
+        );
+}
+
+
+/* =====================================
+   TABLET
+===================================== */
+
+@media(max-width:992px){
+
+    .logo{
+
+        gap:8px;
+    }
+
+    .logo-svg{
+
+        width:48px;
+
+        height:48px;
+    }
+
+    .logo-text{
+
+        font-size:34px;
+    }
+}
+
+
+/* =====================================
+   MOBILE
+===================================== */
+
+@media(max-width:768px){
+
+    .logo{
+
+        justify-content:center;
+
+        gap:8px;
+
+        margin-bottom:30px;
+    }
+
+    .logo-svg{
+
+        width:42px;
+
+        height:42px;
+    }
+
+    .logo-text{
+
+        font-size:28px;
+    }
+}
+
+.phone-group{
+
+    display:flex;
+
+    gap:12px;
+
+    width:100%;
+}
+
+.phone-group select{
+
+    width:110px;
+
+    padding:18px;
+
+    background:
+    rgba(255,255,255,.04);
+
+    border:
+    1px solid
+    rgba(255,255,255,.05);
+
+    border-radius:15px;
+
+    color:white;
+
+    font-size:16px;
+
+    outline:none;
+}
+
+.phone-group input{
+
+    flex:1;
+}
+
+/* ===================================
+   DOODLES (identical to chat page)
+=================================== */
+.doodles{
+    position:fixed;
+    inset:0;
+    pointer-events:none;
+    z-index:-1;
+}
+.doodles span{
+    position:absolute;
+    font-size:90px;
+    opacity:.03;
+    animation:floatDoodle 30s linear infinite;
+}
+.doodles span:nth-child(1){ top:10%; left:10%; }
+.doodles span:nth-child(2){ top:70%; left:20%; }
+.doodles span:nth-child(3){ top:20%; right:10%; }
+.doodles span:nth-child(4){ bottom:15%; right:20%; }
+.doodles span:nth-child(5){ top:45%; left:50%; }
+@keyframes floatDoodle{
+    from{ transform:translateY(0) rotate(0deg); }
+    to{   transform:translateY(-80px) rotate(360deg); }
+}

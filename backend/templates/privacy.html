@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Privacy Policy | DrLaw</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;700&family=Cormorant+Garamond:wght@400;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/infopage.css') }}">
+</head>
+<body>
+
+    <div class="info-bg"></div>
+
+    <div class="doodles">
+        <span>⚖</span><span>§</span><span>🏛</span><span>📜</span><span>⚖</span>
+    </div>
+
+    <nav class="info-nav">
+        <a href="{{ url_for('index') }}" class="back-home">← Back to Home</a>
+    </nav>
+
+    <div class="info-container">
+
+        <div class="eyebrow">PRIVACY POLICY</div>
+        <h1>Your privacy, <span>protected.</span></h1>
+        <p class="updated">Last updated: July 2026</p>
+
+        <div class="info-card">
+            <h2>1. Information We Collect</h2>
+            <p>When you create a DrLaw account we collect your <strong>name, email address and phone number</strong>. If you sign up with Google, we receive your name and email from your Google profile.</p>
+            <p>When you use the service we store the <strong>questions you ask and the answers you receive</strong> so that your conversations are available the next time you log in.</p>
+        </div>
+
+        <div class="info-card">
+            <h2>2. How We Use Your Information</h2>
+            <ul>
+                <li>To provide and personalize the DrLaw legal-information service.</li>
+                <li>To maintain your conversation history across sessions.</li>
+                <li>To secure your account and authenticate you.</li>
+                <li>To improve the quality of answers the service provides.</li>
+            </ul>
+            <p>We do <strong>not</strong> sell your personal information to third parties.</p>
+        </div>
+
+        <div class="info-card">
+            <h2>3. Data Storage & Security</h2>
+            <p>Your data is stored securely with our database provider (Supabase). Passwords are stored only as salted cryptographic hashes — we can never read your password. Access to production data is restricted.</p>
+        </div>
+
+        <div class="info-card">
+            <h2>4. Third-Party Services</h2>
+            <p>To generate answers, your questions are processed by AI model providers (such as Groq). Anonymous, non-identifying text may be shared with these providers solely to produce a response. If you use Google sign-in, Google's own privacy policy also applies.</p>
+        </div>
+
+        <div class="info-card">
+            <h2>5. Your Rights</h2>
+            <ul>
+                <li>You can delete individual conversations at any time from the chat page.</li>
+                <li>You can request deletion of your account and all associated data.</li>
+                <li>You can request a copy of the data we hold about you.</li>
+            </ul>
+            <p>For any privacy request, contact us at <a href="mailto:drlawbyutk@gmail.com">drlawbyutk@gmail.com</a>.</p>
+        </div>
+
+        <div class="info-card">
+            <h2>6. Changes to This Policy</h2>
+            <p>We may update this policy from time to time. Material changes will be reflected on this page with an updated date.</p>
+        </div>
+
+        <div class="info-footer">
+            <a href="{{ url_for('privacy_page') }}">Privacy</a> ·
+            <a href="{{ url_for('terms_page') }}">Terms</a> ·
+            <a href="{{ url_for('about_page') }}">About</a>
+            <p>© 2026 DrLaw</p>
+        </div>
+
+    </div>
+
+</body>
+</html>
