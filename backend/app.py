@@ -78,7 +78,8 @@ google = oauth.register(
 
 GROQ_API_KEY = os.environ.get("GROQ_API_KEY")
 GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions"
-GROQ_MODEL = "llama-3.1-8b-instant"
+# llama-3.1-8b-instant was shut down by Groq (Aug 16, 2026); use their recommended replacement
+GROQ_MODEL = os.environ.get("GROQ_MODEL", "openai/gpt-oss-20b")
 
 
 critique_model = None
@@ -481,7 +482,15 @@ def call_groq_api(prompt: str, api_key: str) -> str:
     response = requests.post(GROQ_API_URL, json=data, headers=headers, timeout=30)
     if response.status_code == 200:
         result = response.json()
-        return result["choices"][0]["message"]["content"]
+        message = result["choices"][0]["message"]
+        content = (message.get("content") or "").strip()
+        if content:
+            return content
+        # Some Groq reasoning models may return empty content with reasoning filled
+        reasoning = (message.get("reasoning") or "").strip()
+        if reasoning:
+            return reasoning
+        raise Exception(f"Groq API returned empty content for model {GROQ_MODEL}")
     else:
         error_msg = f"Groq API error {response.status_code}: {response.text}"
         raise Exception(error_msg)
