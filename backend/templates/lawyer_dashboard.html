@@ -1,0 +1,250 @@
+{% extends "base_feature.html" %}
+{% block content %}
+<section class="feature-hero">
+    <div class="eyebrow">⚖️ LAWYER DASHBOARD</div>
+    <h1>Advocate Portal</h1>
+    <p class="feature-lead">Manage leads, consultations, client chat, and your profile</p>
+</section>
+
+{% if not lawyer %}
+<section class="feature-body" id="registerForm">
+    <div class="ui-card" style="max-width:520px;">
+        <h2 class="section-title" style="margin-top:0;">Register as a Lawyer</h2>
+        <form id="lawyerReg" class="lawyer-reg">
+            <input name="name" placeholder="Full Name" required />
+            <input name="specialty" placeholder="Specialty (e.g. Property & Tenancy)" required />
+            <input name="city" placeholder="City" required />
+            <input name="experience" type="number" placeholder="Years of Experience" required />
+            <input name="fee" type="number" placeholder="Consultation Fee (₹)" required />
+            <input name="phone" placeholder="Phone" required />
+            <input name="email" type="email" placeholder="Email" required />
+            <button class="primary" type="submit">Register</button>
+        </form>
+        <p id="regMsg" class="modal-msg"></p>
+    </div>
+</section>
+<script>
+document.getElementById('lawyerReg').onsubmit = async (e) => {
+    e.preventDefault();
+    const submitBtn = e.target.querySelector('button[type="submit"]');
+    const fd = new FormData(e.target);
+    const data = Object.fromEntries(fd);
+    data.experience = parseInt(data.experience);
+    data.fee = parseInt(data.fee);
+    const regMsg = document.getElementById('regMsg');
+    submitBtn.disabled = true;
+    try {
+        const res = await fetch('/api/lawyer/register', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+        const d = await res.json();
+        regMsg.textContent = d.message;
+        regMsg.className = 'modal-msg ' + (d.success ? 'text-success' : 'text-danger');
+        if (d.success) { toast('Registration submitted!'); setTimeout(() => location.reload(), 1200); }
+    } catch (err) {
+        regMsg.textContent = 'Network error. Please try again.';
+        regMsg.className = 'modal-msg text-danger';
+    } finally {
+        submitBtn.disabled = false;
+    }
+};
+</script>
+{% else %}
+<section class="feature-body">
+    <div class="lawyer-profile-banner ui-card">
+        <div class="dash-banner-head">
+            <div>
+                <h2>{{ lawyer.name }}</h2>
+                <p class="meta">{{ lawyer.specialty }} · {{ lawyer.city }} · {{ lawyer.experience }} yrs · ₹{{ lawyer.fee }}/consult</p>
+                <p class="rating">Rating: ⭐ {{ lawyer.rating }} {% if not lawyer.verified %}<span class="badge badge-pending">Pending verification</span>{% else %}<span class="badge badge-accepted">✓ Verified</span>{% endif %}</p>
+            </div>
+            <button type="button" class="primary" id="editProfileBtn">Edit Profile</button>
+        </div>
+        <form id="profileForm" class="lawyer-reg profileForm">
+            <input name="fee" type="number" value="{{ lawyer.fee }}" placeholder="Fee (₹)" />
+            <input name="phone" value="{{ lawyer.phone }}" placeholder="Phone" />
+            <input name="email" value="{{ lawyer.email }}" placeholder="Email" />
+            <select name="available">
+                <option value="true" {% if lawyer.available %}selected{% endif %}>Available</option>
+                <option value="false" {% if not lawyer.available %}selected{% endif %}>Unavailable</option>
+            </select>
+            <button class="primary" type="submit">Save Profile</button>
+        </form>
+    </div>
+
+    <div class="tab-bar" id="dashTabs">
+        <button type="button" class="active" data-tab="leads">Leads ({{ leads|length }})</button>
+        <button type="button" data-tab="bookings">Bookings ({{ bookings|length }})</button>
+        <button type="button" data-tab="chat">Client Chat</button>
+    </div>
+
+    <div id="tab-leads">
+        {% if leads %}
+        {% for lead in leads %}
+        <div class="lead-card ui-card" style="margin-bottom:12px;" data-lead-id="{{ lead.id }}">
+            <div class="lead-card-head">
+                <span class="badge badge-{{ 'accepted' if lead.status == 'accepted' else 'pending' }}">{{ lead.status|upper }}</span>
+                <span class="lead-category">{{ lead.category }}</span>
+            </div>
+            <p class="lead-issue">{{ lead.issue }}</p>
+            <p class="lead-date">{{ lead.created_at[:10] }}</p>
+            {% if lead.status == 'pending' %}
+            <div class="lead-actions">
+                <button class="primary accept-lead" data-id="{{ lead.id }}">Accept</button>
+                <button class="btn-outline reject-lead" data-id="{{ lead.id }}">Dismiss</button>
+            </div>
+            {% endif %}
+        </div>
+        {% endfor %}
+        {% else %}
+        <p class="empty-state">No pending leads. New client requests will appear here.</p>
+        {% endif %}
+    </div>
+
+    <div id="tab-bookings" class="hidden">
+        {% if bookings %}
+        {% for b in bookings %}
+        <div class="booking-card ui-card" style="margin-bottom:12px;" data-booking-id="{{ b.id }}">
+            <div class="booking-card-head">
+                <strong>{{ b.datetime }}</strong>
+                <span class="badge badge-{{ 'accepted' if b.status == 'confirmed' else 'pending' if b.status == 'completed' else 'cancelled' if b.status == 'cancelled' else 'pending' }}">{{ b.status }}</span>
+            </div>
+            <p class="notes">₹{{ b.fee }}{% if b.notes %} · {{ b.notes }}{% endif %}</p>
+            {% if b.status == 'confirmed' %}
+            <div class="booking-actions">
+                <button class="primary status-btn" data-id="{{ b.id }}" data-status="completed">Mark Completed</button>
+                <button class="btn-outline status-btn" data-id="{{ b.id }}" data-status="no_show">No Show</button>
+                <button class="btn-outline danger status-btn" data-id="{{ b.id }}" data-status="cancelled">Cancel</button>
+            </div>
+            {% endif %}
+        </div>
+        {% endfor %}
+        {% else %}
+        <p class="empty-state">No bookings yet.</p>
+        {% endif %}
+    </div>
+
+    <div id="tab-chat" class="hidden">
+        {% if bookings %}
+        {% for b in bookings %}
+        <div class="booking-card ui-card" style="margin-bottom:16px;">
+            <div class="booking-card-head">
+                <strong>Booking {{ b.datetime }}</strong>
+                <span class="badge badge-{{ 'accepted' if b.status == 'confirmed' else 'pending' }}">₹{{ b.fee }} · {{ b.status }}</span>
+            </div>
+            <div id="chat_{{ b.id }}"></div>
+        </div>
+        {% endfor %}
+        {% else %}
+        <p class="empty-state">Chat opens when you have confirmed bookings.</p>
+        {% endif %}
+    </div>
+</section>
+
+<script src="{{ url_for('static', filename='js/lawyer-chat.js') }}"></script>
+<script>
+document.querySelectorAll('#dashTabs button').forEach(btn => {
+    btn.onclick = () => {
+        document.querySelectorAll('#dashTabs button').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        ['leads', 'bookings', 'chat'].forEach(t => {
+            document.getElementById('tab-' + t).classList.toggle('hidden', btn.dataset.tab !== t);
+        });
+    };
+});
+
+document.getElementById('editProfileBtn').addEventListener('click', () => {
+    document.getElementById('profileForm').classList.toggle('open');
+});
+
+document.getElementById('profileForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const submitBtn = e.target.querySelector('button[type="submit"]');
+    const fd = new FormData(e.target);
+    const data = Object.fromEntries(fd);
+    data.available = data.available === 'true';
+    data.fee = parseInt(data.fee);
+    submitBtn.disabled = true;
+    try {
+        const res = await fetch('/api/lawyer/profile', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+        const d = await res.json();
+        toast(d.message, { error: !d.success });
+        if (d.success) {
+            document.querySelector('.dash-banner-head .meta').textContent =
+                `{{ lawyer.specialty }} · {{ lawyer.city }} · {{ lawyer.experience }} yrs · ₹${data.fee}/consult`;
+            document.getElementById('profileForm').classList.remove('open');
+        }
+    } catch (err) {
+        toast('Network error. Please try again.', { error: true });
+    } finally {
+        submitBtn.disabled = false;
+    }
+});
+
+document.querySelectorAll('.accept-lead').forEach(btn => {
+    btn.onclick = async () => {
+        btn.disabled = true;
+        try {
+            const res = await fetch(`/api/lawyer/leads/${btn.dataset.id}/accept`, { method: 'POST', credentials: 'include' });
+            const d = await res.json();
+            toast(d.message, { error: !d.success });
+            if (d.success) {
+                const card = btn.closest('.lead-card');
+                card.querySelector('.badge').textContent = 'ACCEPTED';
+                card.querySelector('.badge').className = 'badge badge-accepted';
+                card.querySelector('.lead-actions')?.remove();
+            }
+        } catch (err) {
+            toast('Network error. Please try again.', { error: true });
+        } finally {
+            btn.disabled = false;
+        }
+    };
+});
+
+document.querySelectorAll('.reject-lead').forEach(btn => {
+    btn.onclick = async () => {
+        btn.disabled = true;
+        try {
+            const res = await fetch(`/api/lawyer/leads/${btn.dataset.id}/reject`, { method: 'POST', credentials: 'include' });
+            const d = await res.json();
+            if (d.success) { btn.closest('.lead-card').remove(); toast(d.message); }
+            else { toast(d.message, { error: true }); btn.disabled = false; }
+        } catch (err) {
+            toast('Network error. Please try again.', { error: true });
+            btn.disabled = false;
+        }
+    };
+});
+
+document.querySelectorAll('.status-btn').forEach(btn => {
+    btn.onclick = async () => {
+        document.querySelectorAll(`.status-btn[data-id="${btn.dataset.id}"]`).forEach(b => b.disabled = true);
+        try {
+            const res = await fetch(`/api/lawyer/bookings/${btn.dataset.id}/status`, {
+                method: 'POST', credentials: 'include',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ status: btn.dataset.status })
+            });
+            const d = await res.json();
+            toast(d.message, { error: !d.success });
+            if (d.success) {
+                document.querySelectorAll(`.booking-card[data-booking-id="${btn.dataset.id}"]`).forEach(card => {
+                    const badge = card.querySelector('.badge');
+                    if (badge) {
+                        badge.textContent = btn.dataset.status;
+                        badge.className = 'badge badge-' + (btn.dataset.status === 'completed' ? 'pending' : btn.dataset.status === 'cancelled' ? 'cancelled' : 'pending');
+                    }
+                    card.querySelector('.booking-actions')?.remove();
+                });
+            }
+        } catch (err) {
+            toast('Network error. Please try again.', { error: true });
+        } finally {
+            document.querySelectorAll(`.status-btn[data-id="${btn.dataset.id}"]`).forEach(b => b.disabled = false);
+        }
+    };
+});
+
+{% for b in bookings %}initLawyerChat('{{ b.id }}', 'chat_{{ b.id }}');{% endfor %}
+</script>
+{% endif %}
+{% endblock %}

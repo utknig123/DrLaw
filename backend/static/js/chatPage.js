@@ -85,7 +85,7 @@ const langEl    = $("#language");
 function autoGrow() {
     promptEl.style.height = "auto";
     promptEl.style.height = Math.min(promptEl.scrollHeight, 180) + "px";
-    counter.textContent = `${promptEl.value.length} / 1500`;
+    counter.textContent = `${promptEl.value.length} / 2500`;
     sendBtn.disabled = sending || promptEl.value.trim().length === 0;
 }
 promptEl.addEventListener("input", autoGrow);
@@ -107,35 +107,42 @@ promptEl.addEventListener("keydown", (e) => {
 // the dark theme.
 function formatAnswerHtml(raw) {
     let s = String(raw);
-
-    // Leftover markdown the backend didn't convert
+    s = s.replace(/^##\s+(.+)$/gm, "<h3>$1</h3>");
+    s = s.replace(/^#\s+(.+)$/gm, "<h2>$1</h2>");
     s = s.replace(/#{2,6}\s*([^<\n#]+)/g, "<h3>$1</h3>");
     s = s.replace(/\*\*([^*<\n]+)\*\*/g, "<strong>$1</strong>");
-
+    if (!/<table/i.test(s) && !/<p/i.test(s) && !/<h/i.test(s)) {
+        s = s.split(/\n\n+/).map(p => p.trim() ? `<p>${p.replace(/\n/g, "<br>")}</p>` : "").join("");
+    }
     const tmp = document.createElement("div");
     tmp.innerHTML = s;
-
-    // Strip inline colors/backgrounds (e.g. background-color:#f0f0f0 on
-    // table header rows) so the CSS theme applies
-    tmp.querySelectorAll("[style]").forEach((el) => {
+    tmp.querySelectorAll("p").forEach(p => {
+        const strong = p.querySelector(":scope > strong:only-child");
+        if (strong && p.textContent.trim() === strong.textContent.trim()) {
+            const h = document.createElement("h3");
+            h.className = "answer-section";
+            h.textContent = strong.textContent.trim();
+            p.replaceWith(h);
+        }
+    });
+    tmp.querySelectorAll("table").forEach(t => t.classList.add("legal-table"));
+    tmp.querySelectorAll("[style]").forEach(el => {
         el.style.removeProperty("background");
         el.style.removeProperty("background-color");
         el.style.removeProperty("color");
-        el.style.removeProperty("border-left");
     });
-    tmp.querySelectorAll("[bgcolor]").forEach((el) => el.removeAttribute("bgcolor"));
-
+    tmp.querySelectorAll("[bgcolor]").forEach(el => el.removeAttribute("bgcolor"));
     return tmp.innerHTML;
 }
 
-function appendMessage(role, content, { html = false } = {}) {
+function appendMessage(role, content, { html = false, plain = false } = {}) {
     if (!stream.classList.contains("active")) {
         welcome.classList.add("hidden");
         stream.classList.add("active");
     }
 
     const wrap = document.createElement("div");
-    wrap.className = `msg ${role}`;
+    wrap.className = `msg ${role}${plain ? " plain" : ""}`;
 
     const bubble = document.createElement("div");
     bubble.className = "bubble";
@@ -383,30 +390,51 @@ historyEl.addEventListener("click", async (e) => {
 $(".new-chat").addEventListener("click", startNewChat);
 
 // ============================================================
-// SEND MESSAGE → backend /ask
+// SEND MESSAGE → backend /ask/stream (SSE)
 // ============================================================
 composer.addEventListener("submit", async (e) => {
     e.preventDefault();
     const text = promptEl.value.trim();
     if (!text || sending) return;
 
-    // Enforce the conversation cap before starting a brand-new chat
     if (currentTitle === null && conversations.length >= maxConversations) {
         toast(`Chat limit reached (${maxConversations}). Delete an old chat first.`);
         return;
     }
 
-    appendMessage("user", text);
+    appendMessage("user", text, { plain: text.length < 120 });
     promptEl.value = "";
     autoGrow();
 
-    const typing = showTyping();
     sending = true;
     sendBtn.disabled = true;
 
+    // Streaming message bubble
+    if (!stream.classList.contains("active")) {
+        welcome.classList.add("hidden");
+        stream.classList.add("active");
+    }
+    const wrap = document.createElement("div");
+    wrap.className = "msg ai streaming-msg";
+    const bubble = document.createElement("div");
+    bubble.className = "bubble";
+    bubble.innerHTML = '<span class="stream-cursor">▊</span>';
+    wrap.appendChild(bubble);
+    const meta = document.createElement("div");
+    meta.className = "msg-meta";
+    meta.innerHTML = `<span>${nowTime()}</span>`;
+    wrap.appendChild(meta);
+    stream.appendChild(wrap);
+    wrap.scrollIntoView({ behavior: "smooth", block: "end" });
+
+    let fullAnswer = "";
+    let sourceCount = 0;
+
     try {
-        const res = await api("/ask", {
+        const res = await fetch("/ask/stream", {
             method: "POST",
+            credentials: "include",
+            headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
                 question: text,
                 language: langEl ? langEl.value : "en",
@@ -414,28 +442,79 @@ composer.addEventListener("submit", async (e) => {
                 title: currentTitle
             })
         });
-        const data = await res.json();
-        typing.remove();
 
-        if (!res.ok || data.error) {
-            appendMessage("ai", data.error || "Something went wrong. Please try again.");
-        } else {
-            appendMessage("ai", data.answer, { html: true });
-            conversationHistory.push({ role: "user", content: text });
-            conversationHistory.push({ role: "assistant", content: data.answer });
+        if (res.status === 401) {
+            window.location.href = "/login";
+            return;
+        }
 
-            // First message of a new chat: backend assigned a title
-            if (data.title && data.title !== currentTitle) {
-                currentTitle = data.title;
-                await loadConversations();
+        if (!res.ok) {
+            const errData = await res.json().catch(() => ({}));
+            bubble.textContent = errData.error || "Something went wrong. Please try again.";
+            wrap.classList.remove("streaming-msg");
+            return;
+        }
+
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+
+        while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            const lines = buffer.split("\n");
+            buffer = lines.pop() || "";
+
+            for (const line of lines) {
+                if (!line.startsWith("data: ")) continue;
+                try {
+                    const payload = JSON.parse(line.slice(6));
+                    if (payload.meta) {
+                        sourceCount = payload.meta.sources || 0;
+                    }
+                    if (payload.token) {
+                        fullAnswer += payload.token;
+                        bubble.innerHTML = formatAnswerHtml(fullAnswer) + '<span class="stream-cursor">▊</span>';
+                        wrap.scrollIntoView({ behavior: "smooth", block: "end" });
+                    }
+                    if (payload.error) {
+                        bubble.textContent = payload.error;
+                        wrap.classList.remove("streaming-msg");
+                        return;
+                    }
+                    if (payload.done) {
+                        bubble.innerHTML = formatAnswerHtml(fullAnswer);
+                        wrap.classList.remove("streaming-msg");
+                        if (sourceCount > 0) {
+                            const badge = document.createElement("span");
+                            badge.className = "source-badge";
+                            badge.textContent = `🔍 ${sourceCount} legal sources · hybrid search`;
+                            meta.appendChild(badge);
+                        }
+                        conversationHistory.push({ role: "user", content: text });
+                        conversationHistory.push({ role: "assistant", content: fullAnswer });
+                        if (payload.title && payload.title !== currentTitle) {
+                            currentTitle = payload.title;
+                            await loadConversations();
+                        }
+                    }
+                } catch (_) { /* skip malformed SSE lines */ }
             }
         }
-    } catch (err) {
-        typing.remove();
-        if (err.message !== "Not authenticated") {
-            console.error("Ask error:", err);
-            appendMessage("ai", "Unable to reach the server. Please try again.");
+
+        if (fullAnswer && !conversationHistory.some(m => m.content === fullAnswer)) {
+            bubble.innerHTML = formatAnswerHtml(fullAnswer);
+            wrap.classList.remove("streaming-msg");
+            conversationHistory.push({ role: "user", content: text });
+            conversationHistory.push({ role: "assistant", content: fullAnswer });
         }
+    } catch (err) {
+        if (err.message !== "Not authenticated") {
+            console.error("Stream error:", err);
+            bubble.textContent = "Unable to reach the server. Please try again.";
+        }
+        wrap.classList.remove("streaming-msg");
     } finally {
         sending = false;
         autoGrow();
@@ -480,26 +559,23 @@ window.addEventListener("DOMContentLoaded", async () => {
 });
 
 // ============================================================
-// LAWYERS NEAR YOU — real Mumbai directory (phone + email)
+// MOBILE SIDEBAR
 // ============================================================
-const lawyers = [
-    { name: "Khaitan & Co",                       initial: "K", specialty: "Corporate",  spec2: "Corporate & Commercial Law",  area: "Fort / Lower Parel",  phone: "+912266365000", phoneDisplay: "022 6636 5000", email: "mumbai@khaitanco.com" },
-    { name: "Shardul Amarchand Mangaldas",        initial: "S", specialty: "Corporate",  spec2: "Corporate, M&A",              area: "Nariman Point",       phone: "+912249335555", phoneDisplay: "022 4933 5555", email: "connect@amsshardul.com" },
-    { name: "Cyril Amarchand Mangaldas",          initial: "C", specialty: "Corporate",  spec2: "Corporate & Banking Law",     area: "Lower Parel",         phone: "",              phoneDisplay: "",              email: "cam.mumbai@cyrilshroff.com" },
-    { name: "Economic Laws Practice",             initial: "E", specialty: "Tax",        spec2: "Tax, Trade & Customs",        area: "Nariman Point",       phone: "+912266367000", phoneDisplay: "022 6636 7000", email: "elplaw@elp-in.com" },
-    { name: "Crawford Bayley & Co",               initial: "C", specialty: "Litigation", spec2: "Litigation & Corporate",      area: "Fort",                phone: "+912222668000", phoneDisplay: "022 2266 8000", email: "sanjay.asher@crawfordbayley.com" },
-    { name: "Mulla & Mulla & Craigie Blunt & Caroe", initial: "M", specialty: "Property", spec2: "Litigation & Property Law",  area: "Fort",                phone: "+912262166300", phoneDisplay: "022 6216 6300", email: "mullas@mullas.net" },
-    { name: "Argus Partners",                     initial: "A", specialty: "Litigation", spec2: "Corporate Disputes",          area: "Nariman Point",       phone: "+912267362222", phoneDisplay: "022 6736 2222", email: "info@argus.in" },
-    { name: "ALMT Legal",                         initial: "A", specialty: "Corporate",  spec2: "Corporate & Employment Law",  area: "Lower Parel",         phone: "+912240010000", phoneDisplay: "022 4001 0000", email: "stapia@almtlegal.com" },
-    { name: "Kanga & Co",                         initial: "K", specialty: "Property",   spec2: "Property & Corporate Law",    area: "Fort",                phone: "+912266230000", phoneDisplay: "022 6623 0000", email: "mail@kangacompany.com" },
-    { name: "Advani & Co",                        initial: "A", specialty: "Litigation", spec2: "Arbitration & Shipping",      area: "Churchgate",          phone: "+912222021347", phoneDisplay: "022 2202 1347", email: "mumbai@advaniandco.in" },
-    { name: "Singhania & Co",                     initial: "S", specialty: "Litigation", spec2: "Litigation & Corporate",      area: "Nariman Point",       phone: "+912222020320", phoneDisplay: "022 2202 0320", email: "mumbai@singhanialaw.com" },
-    { name: "DSK Legal",                          initial: "D", specialty: "Property",   spec2: "Corporate & Real Estate",     area: "Fort",                phone: "",              phoneDisplay: "",              email: "contactus@dsklegal.com" },
-    { name: "Legasis Services",                   initial: "L", specialty: "Corporate",  spec2: "Compliance & Advisory",       area: "BKC",                 phone: "+912248814444", phoneDisplay: "022 4881 4444", email: "info@legasispartners.com" },
-    { name: "AZB & Partners",                     initial: "A", specialty: "Corporate",  spec2: "Corporate, M&A",              area: "BKC",                 phone: "",              phoneDisplay: "",              email: "mumbai@azbpartners.com" },
-    { name: "Lakshmikumaran & Sridharan",         initial: "L", specialty: "Tax",        spec2: "Tax & IP Law",                area: "Nariman Point",       phone: "",              phoneDisplay: "",              email: "lsbom@lakshmisri.com" },
-];
+(function mobileNav() {
+    const toggle = $("#menuToggle");
+    const sidebar = $("#sidebar");
+    const overlay = $("#sidebarOverlay");
+    if (!toggle || !sidebar) return;
+    const open = () => { sidebar.classList.add("open"); overlay?.classList.add("open"); };
+    const close = () => { sidebar.classList.remove("open"); overlay?.classList.remove("open"); };
+    toggle.addEventListener("click", () => sidebar.classList.contains("open") ? close() : open());
+    overlay?.addEventListener("click", close);
+})();
 
+// ============================================================
+// LAWYERS — loaded from /api/lawyers
+// ============================================================
+let lawyersData = [];
 let activeFilter = "all";
 let searchTerm   = "";
 
@@ -510,65 +586,91 @@ const closeBtn  = $("#lawyersClose");
 const searchEl  = $("#lawyerSearch");
 const widget    = $("#lawyersWidget");
 
-function escapeHtml(s) {
-    return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+function lawyerInitial(name) {
+    return (name || "A").replace(/^Adv\.\s*/i, "").charAt(0).toUpperCase();
+}
+
+function matchFilter(l, filter) {
+    if (filter === "all") return true;
+    const spec = (l.specialty || "").toLowerCase();
+    const map = {
+        Property: ["property", "tenancy", "real estate"],
+        Employment: ["employment", "labour", "labor"],
+        Criminal: ["criminal", "bnss"],
+        Family: ["family"],
+        Consumer: ["consumer"],
+    };
+    return (map[filter] || [filter.toLowerCase()]).some(k => spec.includes(k));
 }
 
 function renderLawyers() {
-    const filtered = lawyers.filter((l) => {
-        const okFilter = activeFilter === "all" || l.specialty === activeFilter;
-        const okSearch = !searchTerm ||
-            l.name.toLowerCase().includes(searchTerm) ||
-            l.spec2.toLowerCase().includes(searchTerm) ||
-            l.area.toLowerCase().includes(searchTerm);
+    if (!listEl) return;
+    const filtered = lawyersData.filter((l) => {
+        const okFilter = matchFilter(l, activeFilter);
+        const q = searchTerm.toLowerCase();
+        const okSearch = !q ||
+            (l.name || "").toLowerCase().includes(q) ||
+            (l.specialty || "").toLowerCase().includes(q) ||
+            (l.city || "").toLowerCase().includes(q);
         return okFilter && okSearch;
     });
 
     if (!filtered.length) {
-        listEl.innerHTML = `<div class="lp-empty">No lawyers match your filter.</div>`;
+        listEl.innerHTML = `<div class="lp-empty">No lawyers match. <a href="/book">Book a consultation →</a></div>`;
         return;
     }
 
-    listEl.innerHTML = filtered.map((l) => `
+    listEl.innerHTML = filtered.slice(0, 30).map((l) => `
         <div class="lawyer-card">
-            <div class="lc-avatar">${escapeHtml(l.initial)}</div>
+            <div class="lc-avatar">${escapeHtml(lawyerInitial(l.name))}</div>
             <div class="lc-body">
-                <div class="lc-name">${escapeHtml(l.name)}</div>
-                <div class="lc-spec">${escapeHtml(l.spec2)}</div>
+                <div class="lc-name">${escapeHtml(l.name)}${l.verified ? ' <span style="color:var(--success);font-size:11px">✓</span>' : ""}</div>
+                <div class="lc-spec">${escapeHtml(l.specialty)} · ${escapeHtml(l.city || "")}</div>
                 <div class="lc-meta">
-                    <span>📍 ${escapeHtml(l.area)}, Mumbai</span>
-                    ${l.phoneDisplay ? `<span>📞 ${escapeHtml(l.phoneDisplay)}</span>` : ""}
-                </div>
-                <div class="lc-meta">
-                    <span>✉ ${escapeHtml(l.email)}</span>
+                    <span>⭐ ${l.rating || "—"} · ₹${l.fee || "—"}/session</span>
                 </div>
                 <div class="lc-actions">
                     ${l.phone ? `<a class="lc-btn primary" href="tel:${l.phone}">Call</a>` : ""}
-                    <a class="lc-btn" href="mailto:${l.email}">Email</a>
+                    <a class="lc-btn" href="/book">Book</a>
+                    ${l.email ? `<a class="lc-btn" href="mailto:${l.email}">Email</a>` : ""}
                 </div>
             </div>
         </div>
     `).join("");
 }
-renderLawyers();
 
-// Toggle panel
-function setPanel(open) {
-    panel.classList.toggle("open", open);
-    trigger.setAttribute("aria-expanded", String(open));
-    if (open) searchEl.focus();
+async function loadLawyersFromApi() {
+    try {
+        const res = await fetch("/api/lawyers", { credentials: "include" });
+        const data = await res.json();
+        lawyersData = data.lawyers || data || [];
+        renderLawyers();
+    } catch (_) {
+        if (listEl) listEl.innerHTML = '<div class="lp-empty">Could not load lawyers.</div>';
+    }
 }
-trigger.addEventListener("click", () => setPanel(!panel.classList.contains("open")));
-closeBtn.addEventListener("click", () => setPanel(false));
+loadLawyersFromApi();
 
-document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && panel.classList.contains("open")) setPanel(false);
-});
-document.addEventListener("click", (e) => {
-    if (panel.classList.contains("open") && !widget.contains(e.target)) setPanel(false);
-});
+function escapeHtml(s) {
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
 
-// Filters
+if (trigger && panel) {
+    function setPanel(open) {
+        panel.classList.toggle("open", open);
+        trigger.setAttribute("aria-expanded", String(open));
+        if (open) { searchEl?.focus(); loadLawyersFromApi(); }
+    }
+    trigger.addEventListener("click", () => setPanel(!panel.classList.contains("open")));
+    closeBtn?.addEventListener("click", () => setPanel(false));
+    document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && panel.classList.contains("open")) setPanel(false);
+    });
+    document.addEventListener("click", (e) => {
+        if (panel.classList.contains("open") && widget && !widget.contains(e.target)) setPanel(false);
+    });
+}
+
 $$("#lpFilters .chip").forEach((chip) => {
     chip.addEventListener("click", () => {
         $$("#lpFilters .chip").forEach((c) => c.classList.remove("active"));
@@ -578,8 +680,7 @@ $$("#lpFilters .chip").forEach((chip) => {
     });
 });
 
-// Search
-searchEl.addEventListener("input", (e) => {
+searchEl?.addEventListener("input", (e) => {
     searchTerm = e.target.value.trim().toLowerCase();
     renderLawyers();
 });

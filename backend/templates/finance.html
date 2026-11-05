@@ -1,0 +1,84 @@
+{% extends "base_feature.html" %}
+{% block content %}
+<section class="feature-hero">
+    <div class="eyebrow">📊 TAX & ACCOUNTS</div>
+    <h1>Balance Sheet & ITR Helper</h1>
+    <p class="feature-lead">Spot errors in your accounts, understand your ITR filing steps, and get plain-language guidance for Indian citizens</p>
+</section>
+
+<section class="feature-body">
+    <div class="tab-bar" id="docTabs">
+        <button type="button" class="active" data-type="balance_sheet">Balance Sheet</button>
+        <button type="button" data-type="profit_loss">P&amp;L Statement</button>
+        <button type="button" data-type="itr">ITR / Form 16</button>
+    </div>
+
+    <div class="ui-card" style="margin-bottom:24px;">
+        <label for="financeText" style="display:block;margin-bottom:8px;font-weight:600;color:var(--text);">Paste your financial data</label>
+        <textarea id="financeText" rows="10" placeholder="Paste balance sheet totals, P&amp;L figures, or ITR summary lines (e.g. Gross Salary: ₹12,00,000, Total Assets: ₹50,00,000)..."></textarea>
+        <button class="primary" id="analyzeFinanceBtn" style="margin-top:16px;">Analyze &amp; Get Steps</button>
+    </div>
+
+    <div id="financeResults"></div>
+
+    <div class="ui-card" style="margin-top:32px;">
+        <h3 style="font-family:'Cormorant Garamond',serif;margin-bottom:12px;">Official resources</h3>
+        <div style="display:flex;flex-wrap:wrap;gap:12px;">
+            <a href="https://www.incometax.gov.in" target="_blank" rel="noopener" class="primary" style="text-decoration:none;display:inline-block;">Income Tax Portal ↗</a>
+            <a href="https://www.incometax.gov.in/iec/foportal/help/individual/return-preparation" target="_blank" rel="noopener" style="padding:12px 20px;border:1px solid var(--border-strong);border-radius:10px;color:var(--text);text-decoration:none;">ITR Filing Guide ↗</a>
+            <a href="https://eportal.incometax.gov.in" target="_blank" rel="noopener" style="padding:12px 20px;border:1px solid var(--border-strong);border-radius:10px;color:var(--text);text-decoration:none;">e-Filing Login ↗</a>
+        </div>
+    </div>
+</section>
+
+<style>
+textarea{width:100%;padding:16px;border:1px solid var(--border-strong);border-radius:16px;font-family:inherit;font-size:14px;line-height:1.6;background:var(--bg-alt);color:var(--text);resize:vertical;}
+.flag-high{color:var(--danger);font-weight:600;}
+.flag-medium{color:var(--warning);font-weight:600;}
+.finance-flag{padding:12px 16px;margin:8px 0;border-radius:12px;border:1px solid var(--border-strong);background:var(--bg-alt);}
+</style>
+
+<script>
+let docType = 'balance_sheet';
+document.querySelectorAll('#docTabs button').forEach(btn => {
+    btn.onclick = () => {
+        document.querySelectorAll('#docTabs button').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        docType = btn.dataset.type;
+    };
+});
+
+document.getElementById('analyzeFinanceBtn').onclick = async () => {
+    const text = document.getElementById('financeText').value.trim();
+    const el = document.getElementById('financeResults');
+    if (text.length < 30) { el.innerHTML = '<p class="flag-high">Please paste at least 30 characters.</p>'; return; }
+    el.innerHTML = '<div class="ui-card shimmer" style="height:80px;border-radius:16px;"></div><p style="color:var(--secondary);margin-top:12px;">Analyzing…</p>';
+    document.getElementById('analyzeFinanceBtn').disabled = true;
+    try {
+        const res = await fetch('/api/finance/analyze', {
+            method: 'POST', credentials: 'include',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ text, doc_type: docType })
+        });
+        const d = await res.json();
+        if (!res.ok) { el.innerHTML = `<p class="flag-high">${d.error}</p>`; return; }
+        let html = '';
+        if (d.flags?.length) {
+            html += '<div class="ui-card"><h3 style="font-family:\'Cormorant Garamond\',serif;margin-bottom:12px;">⚠️ Flags detected</h3>';
+            d.flags.forEach(f => {
+                html += `<div class="finance-flag flag-${f.level}"><strong>${f.issue}</strong><br><span style="font-size:14px;color:var(--secondary)">${f.detail}</span></div>`;
+            });
+            html += '</div>';
+        }
+        if (d.analysis_html) html += `<div class="ui-card" style="margin-top:16px;line-height:1.7;">${d.analysis_html}</div>`;
+        if (d.steps?.length) {
+            html += '<div class="ui-card" style="margin-top:16px;"><h3 style="font-family:\'Cormorant Garamond\',serif;margin-bottom:12px;">ITR filing checklist</h3><ol style="padding-left:20px;color:var(--secondary);">';
+            d.steps.forEach(s => { html += `<li style="margin-bottom:8px;color:var(--text);">${s}</li>`; });
+            html += '</ol></div>';
+        }
+        el.innerHTML = html || '<p style="color:var(--secondary);">No issues found. Review the analysis above.</p>';
+    } catch (_) { el.innerHTML = '<p class="flag-high">Analysis failed. Try again.</p>'; }
+    finally { document.getElementById('analyzeFinanceBtn').disabled = false; }
+};
+</script>
+{% endblock %}

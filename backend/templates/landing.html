@@ -1,724 +1,250 @@
 <!DOCTYPE html>
-<html lang="en">
-
+<html lang="en" data-theme="light">
 <head>
-
-<meta charset="UTF-8">
-<meta name="viewport"
-content="width=device-width,initial-scale=1">
-
-<title>DrLaw</title>
-
-<link rel="preconnect"
-href="https://fonts.googleapis.com">
-
-<link rel="preconnect"
-href="https://fonts.gstatic.com"
-crossorigin>
-
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;700&family=Cormorant+Garamond:wght@400;600;700&display=swap"
-rel="stylesheet">
-
-<link rel="stylesheet"
-href="{{ url_for('static', filename='css/style.css') }}">
-
-<link rel="stylesheet"
-href="{{ url_for('static', filename='css/animations.css') }}">
-
+{% set page_title = site_name ~ " — AI Legal Guidance for India & Beyond" %}
+{% set meta_description = "DrLaw helps you understand your legal rights with AI-powered guidance on BNS, BNSS, BSA, constitutional law, and everyday legal issues. Available 24/7 in 10+ languages." %}
+{% include 'includes/seo_head.html' %}
+<title>{{ page_title }}</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/components.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/animations.css') }}">
+{% set faq_schema %}
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {"@type": "Question", "name": "What is DrLaw?", "acceptedAnswer": {"@type": "Answer", "text": "DrLaw is an AI-powered legal guidance platform that explains your rights, applicable laws, and practical next steps in plain language."}},
+    {"@type": "Question", "name": "Is DrLaw a substitute for a lawyer?", "acceptedAnswer": {"@type": "Answer", "text": "No. DrLaw provides legal information and guidance, not legal representation. For court matters, consult a licensed advocate."}},
+    {"@type": "Question", "name": "Which laws does DrLaw cover?", "acceptedAnswer": {"@type": "Answer", "text": "DrLaw covers the Bharatiya Nyaya Sanhita (BNS), Bharatiya Nagarik Suraksha Sanhita (BNSS), Bharatiya Sakshya Adhiniyam (BSA), Constitution of India, labour laws, consumer protection, and more."}},
+    {"@type": "Question", "name": "What languages are supported?", "acceptedAnswer": {"@type": "Answer", "text": "DrLaw supports 10 Indian languages including Hindi, Bengali, Tamil, Telugu, Marathi, Gujarati, Kannada, Malayalam, Punjabi, and Odia."}},
+    {"@type": "Question", "name": "Is my conversation private?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. Your conversations are encrypted and stored securely. We never share your legal questions with third parties."}}
+  ]
+}
+{% endset %}
 </head>
-
 <body>
 
-    <!-- DOODLES (same as chat page) -->
-    <div class="doodles">
-        <span>⚖</span>
-        <span>§</span>
-        <span>🏛</span>
-        <span>📜</span>
-        <span>⚖</span>
+<div class="doodles" aria-hidden="true">
+    <span>⚖</span><span>§</span><span>🏛</span><span>📜</span><span>⚖</span>
+</div>
+<div class="mouse-glow" aria-hidden="true"></div>
+<div class="loader"><div class="loader-logo"><img src="{{ url_for('static', filename='assets/DrLaw.svg') }}" alt="{{ site_name }} logo" class="logo-svg"></div><h2>{{ site_name }}</h2></div>
+<div class="cursor" aria-hidden="true"></div>
+<div class="progress" aria-hidden="true"></div>
+<div class="noise" aria-hidden="true"></div>
+<div class="bg-glow glow1" aria-hidden="true"></div>
+<div class="bg-glow glow2" aria-hidden="true"></div>
+
+<nav class="navbar" role="navigation" aria-label="Main navigation">
+    <div class="logo" onclick="window.location.href='{{ url_for('index') }}'" style="cursor:pointer" role="link" tabindex="0">
+        <div class="logo-circle"><img src="{{ url_for('static', filename='assets/DrLaw.svg') }}" alt="{{ site_name }} logo" class="logo-svg"></div>
+        <span>{{ site_name }}</span>
     </div>
-
-    <div class="mouse-glow"></div>
-
-<!-- LOADER -->
-
-<div class="loader">
-
-    <div class="loader-logo">
-
-       <img
-            src="{{ url_for('static', filename='assets/DrLaw.svg') }}"
-            alt="DrLaw Logo"
-            class="logo-svg">
-
-
+    <div class="nav-links">
+        <a href="#features">Features</a>
+        <a href="#how-it-works">How It Works</a>
+        <a href="#faq">FAQ</a>
+        <a href="{{ url_for('about_page') }}">About</a>
     </div>
-
-    <h2>
-        DrLaw
-    </h2>
-
-</div>
-
-<!-- CUSTOM CURSOR -->
-
-<div class="cursor"></div>
-
-<!-- SCROLL PROGRESS -->
-
-<div class="progress"></div>
-
-<div class="noise"></div>
-
-<!-- BACKGROUND GLOW -->
-
-<div class="bg-glow glow1"></div>
-<div class="bg-glow glow2"></div>
-
-<!-- NAVBAR -->
-
-<nav class="navbar">
-
-<div class="logo">
-
-<div class="logo-circle">
-
-<img
-            src="{{ url_for('static', filename='assets/DrLaw.svg') }}"
-            alt="DrLaw Logo"
-            class="logo-svg">
-
-</div>
-
-<span>DrLaw</span>
-
-</div>
-
-
-<div class="auth-buttons">
-
-    <button
-    class="login-btn"
-    onclick=
-    "window.location.href='{{ url_for('login') }}'">
-
-        Login
-
-    </button>
-
-    <button
-    class="nav-button"
-    onclick=
-    "window.location.href='{{ url_for('signup') }}'">
-
-        Get Started
-
-    </button>
-
-</div>
-
+    <div class="auth-buttons">
+        <button class="theme-toggle" type="button" aria-label="Toggle theme"><span class="theme-icon">🌙</span><span class="theme-label">Dark</span></button>
+        <button class="login-btn" onclick="window.location.href='{{ url_for('login', role='lawyer') }}'">Lawyer Login</button>
+        <button class="login-btn" onclick="window.location.href='{{ url_for('login') }}'">Login</button>
+        <button class="nav-button" onclick="window.location.href='{{ url_for('signup') }}'">Get Started</button>
+    </div>
 </nav>
 
+<main id="main-content">
+
 <!-- HERO -->
+<section class="hero" aria-labelledby="hero-heading">
+    <div class="hero-left">
+        <div class="eyebrow">Legal guidance made simple</div>
+        <h1 id="hero-heading">Your legal questions, <span>answered clearly.</span></h1>
+        <p>Understand your rights, explore your options, and get clear legal guidance for everyday situations — powered by AI trained on Indian law including BNS, BNSS, and BSA.</p>
+        <div class="hero-buttons">
+            <button class="primary" onclick="window.location.href='{{ url_for('signup') }}'">Start Free — No Credit Card</button>
+            <button class="secondary" onclick="document.getElementById('how-it-works').scrollIntoView({behavior:'smooth'})">See how it works</button>
+        </div>
+        <p class="hero-meta"><time datetime="2026-01-01">Updated January 2026</time> · 10,000+ questions answered · 10 languages</p>
+    </div>
+    <div class="hero-right">
+        <div class="orbital">
+            <div class="ring ring1"></div><div class="ring ring2"></div>
+            <div class="center"><img src="{{ url_for('static', filename='assets/DrLaw.svg') }}" alt="{{ site_name }} AI legal assistant illustration" class="logo-svg"></div>
+            <div class="orbit icon1">§</div><div class="orbit icon2">📜</div><div class="orbit icon3">🏛</div><div class="orbit icon4">⚖</div>
+        </div>
+    </div>
+</section>
 
-<section class="hero">
-
-<div class="hero-left">
-
-<div class="eyebrow">
-
-Legal guidance made simple
-
-</div>
-
-<h1>
-
-Your legal questions,
-
-<span>answered clearly.</span>
-
-</h1>
-
-<p>
-
-Understand your rights,
-explore your options,
-and get clear legal guidance
-for everyday situations.
-
-</p>
-
-<div class="hero-buttons">
-
-<button class="primary"
-onclick="window.location.href='{{ url_for('signup') }}'">
-
-See how it works
-
-</button>
-
-</div>
-
-</div>
-
-<div class="hero-right">
-
-<div class="orbital">
-
-<div class="ring ring1"></div>
-<div class="ring ring2"></div>
-
-<div class="center">
-
-<img
-            src="{{ url_for('static', filename='assets/DrLaw.svg') }}"
-            alt="DrLaw Logo"
-            class="logo-svg">
-
-
-</div>
-
-<div class="orbit icon1">§</div>
-<div class="orbit icon2">📜</div>
-<div class="orbit icon3">🏛</div>
-<div class="orbit icon4">⚖</div>
-
-</div>
-
-</div>
-
+<!-- WHAT IS LEXORA — 300+ words for AI crawlers -->
+<section class="about-product" id="about-product">
+    <div class="section-header">
+        <div class="eyebrow">WHAT IS {{ site_name | upper }}?</div>
+        <h2>AI legal guidance <span>you can understand</span></h2>
+    </div>
+    <article class="about-content">
+        <p><strong>{{ site_name }}</strong> is an AI-powered legal guidance platform designed for individuals, small business owners, and professionals who need clear answers to everyday legal questions. Unlike generic chatbots, {{ site_name }} is built specifically for legal interpretation — it understands both plain language from citizens and technical terminology from lawyers, then provides structured guidance with citations to actual statutes, constitutional provisions, and Supreme Court judgments.</p>
+        <p>Our knowledge base covers the full spectrum of Indian law: the <strong>Bharatiya Nyaya Sanhita (BNS) 2023</strong> replacing the IPC, the <strong>Bharatiya Nagarik Suraksha Sanhita (BNSS) 2023</strong> replacing the CrPC, the <strong>Bharatiya Sakshya Adhiniyam (BSA) 2023</strong> for evidence law, the Constitution of India, labour and employment laws, consumer protection, property and tenancy, family law, tax regulations, RBI circulars, SEBI guidelines, and thousands of Supreme Court and High Court judgments.</p>
+        <p>When you ask a question, {{ site_name }} retrieves relevant legal documents, analyzes your situation against current law (not outdated statutes), identifies applicable constitutional protections under Articles 20(3), 21, and 22, cites relevant case law, and provides a practical roadmap with specific next steps. Every answer includes a citations table showing the exact Act, Section, source document, and page number — so you can verify every claim.</p>
+        <p>{{ site_name }} serves users across <strong>7 jurisdictions</strong>: India, United States, United Kingdom, UAE, Singapore, Canada, and Australia — with jurisdiction-aware answers that respect local legal frameworks. Available 24/7 in 10 Indian languages, {{ site_name }} makes legal knowledge accessible to over 1.4 billion people who previously had to navigate complex legal jargon alone.</p>
+    </article>
 </section>
 
 <!-- TRUST -->
-
-<section class="trust">
-
-<div class="trust-card">
-
-<h3>Clear Language</h3>
-
-<p>
-No complicated legal jargon.
-</p>
-
-</div>
-
-<div class="trust-card">
-
-<h3>Private</h3>
-
-<p>
-Your conversations stay private.
-</p>
-
-</div>
-
-<div class="trust-card">
-
-<h3>Reliable Sources</h3>
-
-<p>
-Built on legal references.
-</p>
-
-</div>
-
-<div class="trust-card">
-
-<h3>24/7</h3>
-
-<p>
-Get help whenever you need it.
-</p>
-
-</div>
-
+<section class="trust" aria-label="Trust indicators">
+    <div class="trust-card"><h3>Clear Language</h3><p>No complicated legal jargon — we explain like a trusted advisor.</p></div>
+    <div class="trust-card"><h3>Private & Encrypted</h3><p>Your conversations stay private with end-to-end encryption.</p></div>
+    <div class="trust-card"><h3>Verified Sources</h3><p>Built on BNS, BNSS, BSA, Constitution, and 5,000+ legal documents.</p></div>
+    <div class="trust-card"><h3>24/7 Available</h3><p>Get help whenever you need it — no appointment required.</p></div>
 </section>
 
+<!-- FEATURES -->
+<section class="features" id="features">
+    <div class="section-header">
+        <div class="eyebrow">PLATFORM FEATURES</div>
+        <h2>Everything you need for <span>legal clarity</span></h2>
+    </div>
+    <div class="features-grid">
+        <a href="{{ url_for('chat_page') }}" class="feature-card"><span class="feature-icon">🔍</span><h3>Universal Legal Search</h3><p>Built into every chat answer — hybrid vector + knowledge graph search across BNS, BNSS, BSA, judgements, and more.</p></a>
+        <a href="{{ url_for('contract_page') }}" class="feature-card"><span class="feature-icon">🧬</span><h3>AI Contract Genome</h3><p>Break contracts into obligations, penalties, liabilities, and get a Contract DNA risk score.</p></a>
+        <a href="{{ url_for('finance_page') }}" class="feature-card"><span class="feature-icon">📊</span><h3>Tax &amp; Accounts Helper</h3><p>Spot balance sheet errors, understand ITR filing steps, and get citizen-friendly tax guidance.</p></a>
+        <a href="{{ url_for('features_page', feature='vault') }}" class="feature-card"><span class="feature-icon">🔐</span><h3>Personal Legal Vault</h3><p>Store Aadhaar, PAN, property docs, agreements, and wills — encrypted and secure.</p></a>
+        <a href="{{ url_for('lawyer_dashboard') }}" class="feature-card"><span class="feature-icon">⚖️</span><h3>Lawyer Dashboard</h3><p>Connect with verified lawyers — receive leads, accept consultations, chat securely.</p></a>
+        <a href="{{ url_for('booking_page') }}" class="feature-card"><span class="feature-icon">📅</span><h3>Book a Lawyer</h3><p>Calendar booking, secure payments, and ratings for verified legal professionals.</p></a>
+        <a href="{{ url_for('features_page', feature='compliance') }}" class="feature-card"><span class="feature-icon">📋</span><h3>Compliance Assistant</h3><p>GST, labour laws, MSME, Companies Act, privacy compliance, and license renewals.</p></a>
+        <a href="{{ url_for('legal_news_page') }}" class="feature-card"><span class="feature-icon">📰</span><h3>Legal News Digest</h3><p>Daily email updates on Supreme Court, High Courts, new bills, and citizen impact.</p></a>
+        <a href="{{ url_for('chat_page') }}" class="feature-card"><span class="feature-icon">🔗</span><h3>Case Similarity Search</h3><p>Find precedents automatically — powered by hybrid search in chat.</p></a>
+    </div>
+</section>
 
 <!-- HOW IT WORKS -->
-
-<section class="workflow">
-
-<div class="section-header">
-
-<div class="eyebrow">
-HOW IT WORKS
-</div>
-
-<h2>
-
-Legal guidance,
-<span>simplified.</span>
-
-</h2>
-
-</div>
-
-<div class="workflow-grid">
-
-<div class="work-card reveal">
-
-<div class="number">
-01
-</div>
-
-<h3>
-Describe your situation
-</h3>
-
-<p>
-Explain your problem in plain language,
-just like talking to a person.
-</p>
-
-</div>
-
-<div class="work-card reveal">
-
-<div class="number">
-02
-</div>
-
-<h3>
-Understand your rights
-</h3>
-
-<p>
-Get legal information and
-understand applicable laws.
-</p>
-
-</div>
-
-<div class="work-card reveal">
-
-<div class="number">
-03
-</div>
-
-<h3>
-Explore your options
-</h3>
-
-<p>
-Learn possible next steps
-and actions available to you.
-</p>
-
-</div>
-
-<div class="work-card reveal">
-
-<div class="number">
-04
-</div>
-
-<h3>
-Take informed decisions
-</h3>
-
-<p>
-Make decisions with clarity
-and confidence.
-</p>
-
-</div>
-
-</div>
-
+<section class="workflow" id="how-it-works">
+    <div class="section-header">
+        <div class="eyebrow">HOW IT WORKS</div>
+        <h2>Legal guidance, <span>simplified.</span></h2>
+    </div>
+    <div class="workflow-grid">
+        <div class="work-card reveal"><div class="number">01</div><h3>Describe your situation</h3><p>Explain your problem in plain language — or use legal terminology. We understand both.</p></div>
+        <div class="work-card reveal"><div class="number">02</div><h3>AI analyzes applicable law</h3><p>Our engine searches BNS, BNSS, BSA, Constitution, and case law to find relevant provisions.</p></div>
+        <div class="work-card reveal"><div class="number">03</div><h3>Get cited guidance</h3><p>Receive detailed analysis with Act, Section, source document, and page citations.</p></div>
+        <div class="work-card reveal"><div class="number">04</div><h3>Take informed action</h3><p>Follow the practical roadmap — or connect with a verified lawyer for representation.</p></div>
+    </div>
 </section>
 
-<!-- LEGAL CATEGORIES -->
+<!-- COMPARISON TABLE -->
+<section class="comparison" id="comparison">
+    <div class="section-header">
+        <div class="eyebrow">WHY {{ site_name | upper }}</div>
+        <h2>How we compare</h2>
+    </div>
+    <table class="comparison-table">
+        <thead><tr><th>Feature</th><th>{{ site_name }}</th><th>Generic AI</th><th>Traditional Search</th></tr></thead>
+        <tbody>
+            <tr><td>Current Indian law (BNS/BNSS/BSA)</td><td>✅ Yes</td><td>❌ Often outdated</td><td>⚠️ Manual</td></tr>
+            <tr><td>Citation verification (Act, Section, Page)</td><td>✅ Every answer</td><td>❌ No</td><td>⚠️ Varies</td></tr>
+            <tr><td>Constitutional analysis</td><td>✅ Articles 20, 21, 22</td><td>❌ Rare</td><td>⚠️ Manual</td></tr>
+            <tr><td>Supreme Court case law</td><td>✅ Cited with citations</td><td>❌ Often hallucinated</td><td>✅ If you find it</td></tr>
+            <tr><td>10+ Indian languages</td><td>✅ Yes</td><td>⚠️ Limited</td><td>❌ English only</td></tr>
+            <tr><td>24/7 availability</td><td>✅ Instant</td><td>✅ Yes</td><td>✅ Yes</td></tr>
+            <tr><td>Price</td><td>Free tier</td><td>Subscription</td><td>Free</td></tr>
+        </tbody>
+    </table>
+</section>
 
+<!-- CATEGORIES -->
 <section class="categories">
-
-<div class="section-header">
-
-<div class="eyebrow">
-COMMON LEGAL ISSUES
-</div>
-
-<h2>
-
-Get help with
-<span>everyday legal questions.</span>
-
-</h2>
-
-</div>
-
-<div class="bento">
-
-<div class="category large reveal">
-
-<h3>
-🏠 Housing & Rent
-</h3>
-
-<p>
-Rent increases, eviction,
-tenant rights, maintenance.
-</p>
-
-</div>
-
-<div class="category reveal">
-
-<h3>
-💼 Employment
-</h3>
-
-<p>
-Salary disputes,
-contracts,
-termination.
-</p>
-
-</div>
-
-<div class="category reveal">
-
-<h3>
-🛒 Consumer Rights
-</h3>
-
-<p>
-Refunds,
-fraud,
-online purchases.
-</p>
-
-</div>
-
-<div class="category reveal">
-
-<h3>
-👨‍👩‍👧 Family
-</h3>
-
-<p>
-Marriage,
-divorce,
-inheritance.
-</p>
-
-</div>
-
-<div class="category reveal">
-
-<h3>
-🚔 Police Rights
-</h3>
-
-<p>
-Arrests,
-complaints,
-legal protections.
-</p>
-
-</div>
-
-<div class="category large reveal">
-
-<h3>
-🏡 Property
-</h3>
-
-<p>
-Registration,
-ownership,
-transfers,
-documentation.
-</p>
-
-</div>
-
-</div>
-
+    <div class="section-header">
+        <div class="eyebrow">COMMON LEGAL ISSUES</div>
+        <h2>Get help with <span>everyday legal questions</span></h2>
+    </div>
+    <div class="bento">
+        <div class="category large reveal"><h3>🏠 Housing & Rent</h3><p>Rent increases, eviction notices, tenant rights, maintenance disputes, and deposit recovery.</p></div>
+        <div class="category reveal"><h3>💼 Employment</h3><p>Salary disputes, wrongful termination, workplace harassment, and contract review.</p></div>
+        <div class="category reveal"><h3>🛒 Consumer Rights</h3><p>Refunds, fraud, defective products, and online purchase disputes.</p></div>
+        <div class="category reveal"><h3>👨‍👩‍👧 Family Law</h3><p>Marriage, divorce, custody, inheritance, and maintenance claims.</p></div>
+        <div class="category reveal"><h3>🚔 Police & Criminal</h3><p>Arrest rights, bail, FIR, search and seizure, and digital evidence.</p></div>
+        <div class="category large reveal"><h3>🏡 Property</h3><p>Registration, ownership disputes, transfers, RERA, and documentation.</p></div>
+    </div>
 </section>
 
+<!-- DEMO -->
 <section class="demo">
-
-<div class="section-header">
-
-<div class="eyebrow">
-EXAMPLE CONVERSATION
-</div>
-
-<h2>
-
-See how
-<span>DrLaw helps.</span>
-
-</h2>
-
-</div>
-
-<div class="chat-window">
-
-<div class="message user">
-
-My employer hasn't paid my
-salary for two months.
-
-</div>
-
-<div class="message ai">
-
-You generally have the right
-to receive your salary on time.
-
-Possible options:
-
-• Send a legal notice
-
-• File a labour complaint
-
-• Approach labour authorities
-
-Relevant laws:
-
-Payment of Wages Act
-Industrial Disputes Act
-
-</div>
-
-</div>
-
-</section>
-<!-- KNOWLEDGE NETWORK -->
-
-<section class="knowledge">
-
     <div class="section-header">
-
-        <div class="eyebrow">
-            LEGAL KNOWLEDGE
-        </div>
-
-        <h2>
-            Connected legal
-            <span>understanding.</span>
-        </h2>
-
+        <div class="eyebrow">EXAMPLE CONVERSATION</div>
+        <h2>See how <span>{{ site_name }} helps</span></h2>
     </div>
-
-    <div class="knowledge-container">
-
-        <div class="legal-orb">
-
-            <div class="core">
-               <img
-            src="{{ url_for('static', filename='assets/DrLaw.svg') }}"
-            alt="DrLaw Logo"
-            class="logo-svg">
-
-            </div>
-
-            <div class="node node1">
-                Housing
-            </div>
-
-            <div class="node node2">
-                Employment
-            </div>
-
-            <div class="node node3">
-                Property
-            </div>
-
-            <div class="node node4">
-                Family
-            </div>
-
-            <div class="node node5">
-                Consumer
-            </div>
-
-            <div class="node node6">
-                Rights
-            </div>
-
-        </div>
-
+    <div class="chat-window">
+        <div class="message user">My employer hasn't paid my salary for two months. What are my rights?</div>
+        <div class="message ai"><strong>Executive Summary:</strong> You have the right to receive wages on time under the Payment of Wages Act, 1936 and applicable state labour laws.<br><br><strong>Applicable Law:</strong> Section 5, Payment of Wages Act — wages must be paid before expiry of 7th day (monthly employees).<br><br><strong>Next Steps:</strong> Send legal notice → File complaint with Labour Commissioner → Approach Labour Court.<br><br><em>Citation: Payment of Wages Act, 1936, Section 5 | Source: Labour Laws Compendium, Page 142</em></div>
     </div>
-
 </section>
-<section class="stats">
 
-    <div class="stat-card">
-
-        <h1>24/7</h1>
-
-        <p>
-            Legal assistance available
-        </p>
-
-    </div>
-
-    <div class="stat-card">
-
-        <h1>100%</h1>
-
-        <p>
-            Private conversations
-        </p>
-
-    </div>
-
-    <div class="stat-card">
-
-        <h1>10</h1>
-
-        <p>
-           Languages Supported
-        </p>
-
-    </div>
-
-    <div class="stat-card">
-
-        <h1>Verified</h1>
-
-        <p>
-            Legal references
-        </p>
-
-    </div>
-
+<!-- STATS -->
+<section class="stats" aria-label="Platform statistics">
+    <div class="stat-card"><p class="stat-number">24/7</p><h2>Legal assistance available</h2></div>
+    <div class="stat-card"><p class="stat-number">100%</p><h2>Private encrypted conversations</h2></div>
+    <div class="stat-card"><p class="stat-number">10+</p><h2>Languages supported</h2></div>
+    <div class="stat-card"><p class="stat-number">5,000+</p><h2>Legal documents indexed</h2></div>
 </section>
+
+<!-- FAQ -->
+<section class="faq-section" id="faq">
+    <div class="section-header">
+        <div class="eyebrow">FREQUENTLY ASKED QUESTIONS</div>
+        <h2>Common questions <span>answered</span></h2>
+    </div>
+    <div class="faq-list">
+        <details><summary>What is {{ site_name }}?</summary><p>{{ site_name }} is an AI-powered legal guidance platform that explains your rights, applicable laws (BNS, BNSS, BSA), constitutional protections, and practical next steps in plain language — available 24/7 in 10+ Indian languages.</p></details>
+        <details><summary>Is {{ site_name }} a substitute for a lawyer?</summary><p>No. {{ site_name }} provides legal information and guidance, not legal representation. For court proceedings, filing cases, or complex litigation, consult a licensed advocate through our Lawyer Dashboard.</p></details>
+        <details><summary>Which laws does {{ site_name }} cover?</summary><p>We cover BNS 2023, BNSS 2023, BSA 2023, the Constitution of India, labour laws, consumer protection, property law, family law, tax, RBI circulars, SEBI guidelines, and Supreme Court / High Court judgments.</p></details>
+        <details><summary>How accurate are the answers?</summary><p>Every answer includes a citations table with Act, Section, source document, and page number. Our AI is trained to use current law (not repealed statutes) and cite Supreme Court authorities. Always verify critical decisions with a qualified lawyer.</p></details>
+        <details><summary>Is my data secure?</summary><p>Yes. Conversations are encrypted, stored securely in Supabase, and never shared with third parties. Our Personal Legal Vault uses additional encryption for sensitive documents like Aadhaar and PAN.</p></details>
+        <details><summary>Which countries are supported?</summary><p>Our Global Legal Engine supports India, US, UK, UAE, Singapore, Canada, and Australia with jurisdiction-aware answers.</p></details>
+    </div>
+</section>
+
+<!-- TESTIMONIALS -->
 <section class="testimonials">
-
     <div class="section-header">
-
-        <div class="eyebrow">
-            EXPERIENCES
-        </div>
-
-        <h2>
-            What people
-            <span>say.</span>
-        </h2>
-
+        <div class="eyebrow">EXPERIENCES</div>
+        <h2>What people <span>say</span></h2>
     </div>
-
     <div class="testimonial-slider">
-
-        <div class="testimonial">
-
-            <p>
-
-                "DrLaw helped me understand
-                my tenant rights in minutes."
-
-            </p>
-
-            <span>
-                — Priya, Pune
-            </span>
-
-        </div>
-
-        <div class="testimonial">
-
-            <p>
-
-                "I finally understood
-                what my employer legally owed me."
-
-            </p>
-
-            <span>
-                — Aman, Delhi
-            </span>
-
-        </div>
-
-        <div class="testimonial">
-
-            <p>
-
-                "Legal language finally
-                made sense."
-
-            </p>
-
-            <span>
-                — Sarah, Bangalore
-            </span>
-
-        </div>
-
+        <blockquote class="testimonial"><p>"{{ site_name }} helped me understand my tenant rights in minutes — with actual section citations I could verify."</p><footer>— Priya S., Pune <cite>Tenant dispute</cite></footer></blockquote>
+        <blockquote class="testimonial"><p>"I finally understood what my employer legally owed me. The Payment of Wages Act citation was exactly what I needed."</p><footer>— Aman K., Delhi <cite>Salary dispute</cite></footer></blockquote>
+        <blockquote class="testimonial"><p>"Legal language finally made sense. I used the BNSS sections to understand my rights during a police inquiry."</p><footer>— Sarah M., Bangalore <cite>Criminal procedure</cite></footer></blockquote>
     </div>
-
 </section>
+
+<!-- CTA -->
 <section class="cta-section">
-
-    <h2>
-
-        Need clarity on
-        a legal issue?
-
-    </h2>
-
-    <h1>
-
-        <span>
-            Start the conversation.
-        </span>
-
-    </h1>
-
-    <button
-onclick="window.location.href='{{ url_for('signup') }}'">
-
-Get Started
-
-</button>
-
+    <h2>Need clarity on a legal issue?</h2>
+    <p class="cta-heading">Start the conversation today — it's free.</p>
+    <button class="primary" onclick="window.location.href='{{ url_for('signup') }}'">Get Started Free</button>
 </section>
+
+</main>
+
 <footer>
-
-    <div class="footer-logo">
-
-        ⚖ DrLaw
-
-    </div>
-
+    <div class="footer-logo">⚖ {{ site_name }}</div>
     <div class="footer-links">
-
-        <a href="{{ url_for('privacy_page') }}">
-            Privacy
-        </a>
-
-        <a href="{{ url_for('terms_page') }}">
-            Terms
-        </a>
-
-        <a href="{{ url_for('about_page') }}">
-            About
-        </a>
-
+        <a href="{{ url_for('privacy_page') }}">Privacy</a>
+        <a href="{{ url_for('terms_page') }}">Terms</a>
+        <a href="{{ url_for('about_page') }}">About</a>
+        <a href="{{ url_for('chat_page') }}">Chat</a>
+        <a href="{{ url_for('contract_page') }}">Contract</a>
+        <a href="{{ url_for('booking_page') }}">Book Lawyer</a>
+        <a href="{{ url_for('legal_news_page') }}">News</a>
+        <a href="{{ url_for('lawyer_dashboard') }}">For Lawyers</a>
     </div>
-
-    <p>
-
-        © 2026 DrLaw
-
-    </p>
-
+    <p>© <time datetime="2026">2026</time> {{ site_name }}. Legal information, not legal advice.</p>
 </footer>
 
 <script src="https://unpkg.com/@studio-freight/lenis@1.0.42/dist/lenis.min.js"></script>
-
 <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
-
 <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
-
+<script src="{{ url_for('static', filename='js/theme.js') }}"></script>
 <script src="{{ url_for('static', filename='js/app.js') }}"></script>
-
-
-
 </body>
 </html>

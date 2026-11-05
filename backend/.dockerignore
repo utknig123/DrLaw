@@ -1,20 +1,18 @@
-# Create .dockerignore file
-@"
 __pycache__
 *.pyc
 *.pyo
 *.pyd
 .Python
 .env
+.env.*
 .venv
-env/
-venv/
-ENV/
-env.bak/
-venv.bak/
+venv
+env
 .git
 .gitignore
 .DS_Store
 node_modules
-storage/
-"@ | Out-File -FilePath "backend/.dockerignore" -Encoding UTF8
+*.log
+storage
+.pytest_cache
+.mypy_cache

@@ -9,22 +9,14 @@
 }
 
 :root{
-
-    --bg:#090A0F;
-
-    --surface:
-    rgba(255,255,255,.03);
-
-    --border:
-    rgba(255,255,255,.08);
-
-    --text:#FFFFFF;
-
-    --secondary:#A0A6B5;
-
-    --pink:#FF4D9D;
-
-    --blue:#6C7CFF;
+    --surface: rgba(255,255,255,0.92);
+    --border: rgba(0,0,0,0.12);
+    --border-strong: rgba(0,0,0,0.18);
+}
+[data-theme="dark"]{
+    --surface: rgba(255,255,255,.06);
+    --border: rgba(255,255,255,.1);
+    --border-strong: rgba(255,255,255,.14);
 }
 
 
@@ -33,20 +25,12 @@
 ===================================== */
 
 body{
-
     margin:0;
-
     min-height:100vh;
-
-    background:var(--bg);
-
-    font-family:
-    "Inter",
-    sans-serif;
-
-    overflow:hidden;
-
-    color:white;
+    background:var(--bg, #FAF8F5);
+    font-family:"Inter",sans-serif;
+    overflow-x:hidden;
+    color:var(--text, #1A1A2E);
 }
 
 
@@ -103,10 +87,8 @@ body{
 ===================================== */
 
 .auth-left{
-
     width:450px;
-
-    color:white;
+    color:var(--text);
 }
 
 .logo{
@@ -146,27 +128,12 @@ body{
 ===================================== */
 
 .auth-card{
-
     width:450px;
-
     padding:50px;
-
     border-radius:30px;
-
-    background:
-    var(--surface);
-
-    backdrop-filter:
-    blur(30px);
-
-    border:
-    1px solid
-    var(--border);
-
-    box-shadow:
-    0 20px 80px
-    rgba(0,0,0,.3);
-
+    background:var(--surface-solid, #fff);
+    border:1px solid var(--border-strong, var(--border));
+    box-shadow:var(--card-shadow, 0 20px 60px rgba(0,0,0,.08));
     transition:.4s;
 }
 
@@ -216,44 +183,33 @@ form{
 ===================================== */
 
 input{
-
     width:100%;
-
     padding:18px;
-
-    background:
-    rgba(255,255,255,.04);
-
-    border:
-    1px solid
-    rgba(255,255,255,.05);
-
+    background:var(--chat-surface-alt, var(--bg-alt, rgba(0,0,0,.03)));
+    border:1px solid var(--border-strong, var(--border));
     border-radius:15px;
-
-    color:white;
-
+    color:var(--text);
     font-size:16px;
-
     outline:none;
-
     transition:.3s;
 }
-
-input::placeholder{
-
-    color:#888;
-}
-
+input::placeholder{color:var(--secondary);}
 input:focus{
-
-    border-color:
-    rgba(255,77,157,.5);
-
-    box-shadow:
-    0 0 20px
-    rgba(255,77,157,.15);
+    border-color:var(--accent);
+    box-shadow:0 0 0 3px rgba(124,58,237,0.15);
 }
-
+.auth-card h2{color:var(--text);}
+button[type="submit"]{
+    background:linear-gradient(90deg,var(--pink),var(--blue));
+    color:#fff;
+}
+.bottom{color:var(--secondary);}
+.bottom a{color:var(--accent);}
+@media(max-width:768px){
+    .auth-container{flex-direction:column;padding:24px;gap:40px;}
+    .auth-left,.auth-card{width:100%;max-width:420px;}
+    .auth-left h1{font-size:48px;}
+}
 
 /* =====================================
    BUTTON
@@ -364,57 +320,34 @@ button:hover{
 }
 
 .auth-nav{
-
     position:fixed;
-
-    top:0;
-    left:0;
-    right:0;
-
-    padding:
-    30px
-    50px;
-
+    top:0; left:0; right:0;
+    padding:20px 32px;
     display:flex;
-
-    justify-content:
-    space-between;
-
+    justify-content:space-between;
     align-items:center;
-
     z-index:1000;
+    background:var(--navbar-bg, transparent);
+    border-bottom:1px solid var(--border);
+    backdrop-filter:blur(12px);
 }
 
 .back-home{
-
-    color:white;
-
+    color:var(--text);
     text-decoration:none;
-
-    padding:
-    12px
-    20px;
-
+    padding:10px 18px;
     border-radius:30px;
-
-    background:
-    rgba(255,255,255,.03);
-
-    border:
-    1px solid
-    rgba(255,255,255,.08);
-
+    background:var(--surface-solid, rgba(255,255,255,.06));
+    border:1px solid var(--border-strong, var(--border));
     transition:.3s;
+    font-size:14px;
 }
-
 .back-home:hover{
-
-    transform:
-    translateX(-5px);
-
-    background:
-    rgba(255,255,255,.06);
+    transform:translateX(-4px);
+    border-color:var(--accent);
+    color:var(--accent);
 }
+
 /* =====================================
    DRLAW LOGO
 ===================================== */
@@ -468,30 +401,14 @@ button:hover{
 ===================================== */
 
 .logo-text{
-
-    font-family:
-        "Cormorant Garamond",
-        serif;
-
+    font-family:"Cormorant Garamond",serif;
     font-size:42px;
-
     font-weight:700;
-
     line-height:1;
-
     letter-spacing:-1px;
-
-    background:
-        linear-gradient(
-            90deg,
-            #FFFFFF,
-            #E8E8E8
-        );
-
+    background:linear-gradient(90deg,var(--pink),var(--blue));
     -webkit-background-clip:text;
-
-    -webkit-text-fill-color:
-        transparent;
+    -webkit-text-fill-color:transparent;
 }
 
 

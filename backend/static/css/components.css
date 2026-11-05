@@ -1,0 +1,167 @@
+/* DrLaw shared UI components — uniform rounded cards, glass, animations */
+.card, .ui-card {
+    padding: 24px 28px;
+    border-radius: 20px;
+    background: var(--surface-solid);
+    border: 1px solid var(--border-strong);
+    box-shadow: var(--card-shadow);
+    transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.card:hover, .ui-card:hover {
+    border-color: var(--accent);
+    transform: translateY(-2px);
+}
+.card-flat {
+    border-radius: 20px;
+    background: var(--surface-solid);
+    border: 1px solid var(--border-strong);
+    box-shadow: var(--card-shadow);
+}
+
+/* Glass panel (reactbits-inspired) */
+.glass-panel {
+    background: var(--surface);
+    backdrop-filter: blur(16px);
+    border: 1px solid var(--border-strong);
+    border-radius: 20px;
+    box-shadow: var(--card-shadow);
+}
+
+/* Shimmer loading */
+@keyframes shimmer {
+    0% { background-position: -200% 0; }
+    100% { background-position: 200% 0; }
+}
+.shimmer {
+    background: linear-gradient(90deg, var(--bg-alt) 25%, var(--surface-solid) 50%, var(--bg-alt) 75%);
+    background-size: 200% 100%;
+    animation: shimmer 1.5s infinite;
+}
+
+/* Compact theme toggle — icon only on auth pages */
+.theme-toggle.compact {
+    padding: 8px 10px;
+    min-width: unset;
+    width: auto;
+    flex-shrink: 0;
+}
+.theme-toggle.compact .theme-label { display: none; }
+.theme-toggle.compact .theme-icon { font-size: 16px; }
+
+/* Logo circle — visible in light mode */
+.logo-circle {
+    width: 44px; height: 44px;
+    border-radius: 14px;
+    background: linear-gradient(135deg, var(--pink), var(--blue));
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+    box-shadow: 0 4px 16px rgba(124, 58, 237, 0.2);
+}
+.logo-circle .logo-svg { width: 28px; height: 28px; }
+
+/* Status badges */
+.badge {
+    display: inline-block;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    border: 1px solid var(--border);
+}
+.badge-pending { background: rgba(217,119,6,0.12); color: var(--warning); border-color: rgba(217,119,6,0.3); }
+.badge-accepted { background: rgba(5,150,105,0.12); color: var(--success); border-color: rgba(5,150,105,0.3); }
+.badge-cancelled { background: rgba(107,114,128,0.12); color: var(--secondary); }
+
+/* Inline legal citations in answers */
+cite.legal-cite, sup.legal-cite {
+    font-size: 0.75em;
+    color: var(--accent);
+    font-style: normal;
+    font-weight: 600;
+    cursor: help;
+    vertical-align: super;
+    line-height: 0;
+    margin: 0 1px;
+}
+cite.legal-cite:hover, sup.legal-cite:hover { text-decoration: underline; }
+
+/* Tab bar */
+.tab-bar {
+    display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 20px;
+}
+.tab-bar button {
+    padding: 8px 16px;
+    border-radius: 999px;
+    border: 1px solid var(--border-strong);
+    background: var(--bg-alt);
+    color: var(--text);
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 13px;
+    transition: all 0.2s;
+}
+.tab-bar button.active, .tab-bar button:hover {
+    border-color: var(--accent);
+    background: var(--chat-history-active, rgba(124,58,237,0.1));
+    color: var(--accent);
+}
+
+/* Secondary / outline button — pairs with .primary */
+.btn-outline {
+    padding: 12px 24px;
+    border: 1px solid var(--border-strong);
+    border-radius: 10px;
+    background: transparent;
+    color: var(--text);
+    font-weight: 500;
+    font-family: inherit;
+    font-size: 14px;
+    cursor: pointer;
+    transition: border-color 0.2s, color 0.2s, background 0.2s;
+}
+.btn-outline:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.btn-outline:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn-outline.small { padding: 6px 14px; font-size: 12px; }
+.btn-outline.danger:hover:not(:disabled) { border-color: var(--danger); color: var(--danger); }
+
+/* Initial-letter avatar chip (lawyer cards, profile banners, chat) */
+.avatar-chip {
+    width: 40px; height: 40px;
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+    background: linear-gradient(135deg, var(--pink), var(--blue));
+    color: #fff;
+    font-weight: 600;
+    font-size: 15px;
+}
+.avatar-chip.small { width: 28px; height: 28px; font-size: 12px; }
+
+.hidden { display: none !important; }
+
+/* Inline error / muted-text helpers, replacing ad-hoc style="color:..." */
+.text-danger { color: var(--danger); }
+.text-success { color: var(--success); }
+.text-muted { color: var(--secondary); }
+.empty-state { color: var(--secondary); font-size: 14px; padding: 24px 0; text-align: center; }
+
+/* Toast — shared feedback pattern (see static/js/toast.js) */
+.toast {
+    position: fixed;
+    bottom: 32px;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 12px 22px;
+    background: var(--surface-solid);
+    border: 1px solid var(--accent);
+    border-radius: 999px;
+    color: var(--text);
+    font-size: 13px;
+    z-index: 9999;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.3s, transform 0.3s;
+    box-shadow: var(--card-shadow);
+}
+.toast.show { opacity: 1; transform: translateX(-50%) translateY(-6px); }
+.toast.error { border-color: var(--danger); color: var(--danger); }

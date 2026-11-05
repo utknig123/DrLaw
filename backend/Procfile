@@ -1,2 +1,4 @@
+# --workers=2 requires QDRANT_URL set to a real Qdrant server (embedded/local
+# Qdrant mode only supports one process at a time — see backend/docker-compose.yml).
 web: gunicorn wsgi:app --workers=2 --timeout=120
 

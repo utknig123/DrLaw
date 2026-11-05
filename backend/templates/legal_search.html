@@ -1,0 +1,55 @@
+{% extends "base_feature.html" %}
+{% block content %}
+<section class="feature-hero">
+    <div class="eyebrow">🔍 HYBRID SEARCH</div>
+    <h1>Universal Legal Search</h1>
+    <p class="feature-lead">Vector embeddings + keyword matching + legal knowledge graph</p>
+</section>
+<section class="feature-body">
+    <div class="search-box">
+        <input type="text" id="searchQuery" placeholder="Search: BNSS arrest procedures, tenant rights, Section 420 BNS..." />
+        <button class="primary" id="searchBtn">Search</button>
+    </div>
+    <div id="searchMeta" class="search-meta"></div>
+    <div id="searchResults"></div>
+</section>
+<style>
+.search-box{display:flex;gap:12px;margin:24px 0;}
+.search-box input{flex:1;padding:14px 18px;border:1px solid var(--border);border-radius:12px;font-size:16px;background:var(--surface-solid);color:var(--text);}
+.search-meta{font-size:13px;color:var(--secondary);margin-bottom:16px;}
+.result-card{padding:20px;margin-bottom:12px;border:1px solid var(--border);border-radius:12px;background:var(--surface-solid);}
+.result-card .source{font-size:12px;color:var(--accent);font-weight:600;margin-bottom:8px;}
+.result-card p{font-size:14px;line-height:1.6;color:var(--text-muted);}
+.entity-tags{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0;}
+.entity-tag{padding:4px 12px;background:var(--bg-alt);border-radius:999px;font-size:12px;color:var(--accent);}
+</style>
+<script>
+document.getElementById('searchBtn').onclick = async () => {
+    const q = document.getElementById('searchQuery').value.trim();
+    if (!q) return;
+    const meta = document.getElementById('searchMeta');
+    const results = document.getElementById('searchResults');
+    meta.textContent = 'Searching...';
+    results.innerHTML = '';
+    try {
+        const res = await fetch('/api/search', {
+            method: 'POST', credentials: 'include',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({query: q})
+        });
+        const data = await res.json();
+        if (!res.ok) { meta.textContent = data.error || 'Search failed'; return; }
+        meta.innerHTML = `<span>${data.search_type}</span> · ${data.results.length} results · ${data.graph_entities} entities in knowledge graph`;
+        if (data.entities_detected.length) {
+            meta.innerHTML += '<div class="entity-tags">' + data.entities_detected.map(e => `<span class="entity-tag">${e}</span>`).join('') + '</div>';
+        }
+        results.innerHTML = data.results.map(r => `
+            <div class="result-card">
+                <div class="source">${r.source} · Page ${r.page}</div>
+                <p>${r.text}</p>
+            </div>`).join('') || '<p>No results found. Try different keywords.</p>';
+    } catch(e) { meta.textContent = 'Search error. Please try again.'; }
+};
+document.getElementById('searchQuery').addEventListener('keydown', e => { if (e.key === 'Enter') document.getElementById('searchBtn').click(); });
+</script>
+{% endblock %}

@@ -1,0 +1,54 @@
+# Self-hosted RAG stack for a single EC2 box: the app + a real Qdrant server
+# + Redis. Running Qdrant as its own container (rather than embedded/local
+# mode) is what makes `gunicorn --workers 2` safe — Qdrant's embedded mode
+# only supports one process at a time.
+#
+# Usage:
+#   docker compose up -d --build
+#
+# Requires a .env file next to this compose file (Supabase/Groq keys, etc.) —
+# QDRANT_URL and REDIS_URL below are already wired to the sibling containers,
+# no need to set them yourself.
+
+services:
+  app:
+    build: .
+    ports:
+      - "10000:10000"
+    env_file:
+      - .env
+    environment:
+      - PORT=10000
+      - QDRANT_URL=http://qdrant:6333
+      - REDIS_URL=redis://redis:6379/0
+    depends_on:
+      - qdrant
+      - redis
+    restart: unless-stopped
+    volumes:
+      - ./storage:/app/storage
+      - ./data:/app/data
+    mem_limit: 2g
+
+  qdrant:
+    image: qdrant/qdrant:v1.9.1
+    restart: unless-stopped
+    ports:
+      - "6333:6333"
+    volumes:
+      - qdrant_storage:/qdrant/storage
+    mem_limit: 512m
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: redis-server --maxmemory 128mb --maxmemory-policy allkeys-lru --save 60 100
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    mem_limit: 160m
+
+volumes:
+  qdrant_storage:
+  redis_data:

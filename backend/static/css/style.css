@@ -4,26 +4,13 @@ padding:0;
 box-sizing:border-box;
 }
 
-:root{
-
---bg:#090A0F;
---surface:#12141C;
---text:#FFFFFF;
---secondary:#A0A6B5;
-
---pink:#FF4D9D;
---purple:#C06DFF;
---blue:#6C7CFF;
-}
-
+/* Theme variables loaded from theme.css */
 body{
-
 background:var(--bg);
-color:white;
-
+color:var(--text);
 font-family:Inter,sans-serif;
-
 overflow-x:hidden;
+transition:background 0.3s ease, color 0.3s ease;
 }
 
 .noise{
@@ -71,22 +58,32 @@ bottom:-200px;
 }
 
 .navbar{
-
 height:90px;
-
 display:flex;
 justify-content:space-between;
 align-items:center;
-
 padding:0 80px;
-
 position:fixed;
 width:100%;
-
 z-index:100;
-
 backdrop-filter:blur(20px);
+background:var(--navbar-bg);
+border-bottom:1px solid var(--border);
 }
+
+.nav-links{
+display:flex;
+gap:28px;
+align-items:center;
+}
+.nav-links a{
+color:var(--secondary);
+text-decoration:none;
+font-size:14px;
+font-weight:500;
+transition:color 0.2s;
+}
+.nav-links a:hover{color:var(--accent);}
 
 .logo{
 
@@ -1177,29 +1174,16 @@ rgba(108,124,255,.2);
 }
 
 .login-btn{
-
-    background:transparent;
-
-    border:1px solid
-    rgba(255,255,255,.1);
-
-    color:white;
-
-    padding:
-    15px
-    25px;
-
-    border-radius:30px;
-
-    cursor:pointer;
-
-    transition:.3s;
+background:transparent;
+border:1px solid var(--border);
+color:var(--text);
+padding:15px 25px;
+border-radius:30px;
+cursor:pointer;
+transition:.3s;
 }
-
 .login-btn:hover{
-
-    background:
-    rgba(255,255,255,.05);
+background:var(--surface);
 }
 
 /* ===================================
@@ -1225,4 +1209,100 @@ rgba(108,124,255,.2);
 @keyframes floatDoodle{
     from{ transform:translateY(0) rotate(0deg); }
     to{   transform:translateY(-80px) rotate(360deg); }
+}
+
+/* Hero meta, secondary button */
+.hero-meta{font-size:13px;color:var(--secondary);margin-top:20px;}
+.hero-buttons{display:flex;gap:16px;flex-wrap:wrap;}
+button.secondary{
+background:transparent;
+border:1px solid var(--border);
+color:var(--text);
+padding:16px 32px;
+border-radius:30px;
+cursor:pointer;
+font-size:16px;
+transition:.3s;
+}
+button.secondary:hover{border-color:var(--accent);color:var(--accent);}
+
+/* About product section */
+.about-product{padding:120px 80px;max-width:900px;margin:0 auto;}
+.about-content p{margin-bottom:20px;line-height:1.8;color:var(--text-muted);font-size:16px;}
+.about-content strong{color:var(--text);}
+
+/* Features grid */
+.features{padding:100px 80px;}
+.features-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:24px;margin-top:48px;}
+.trust-card,.work-card,.category,.feature-card{
+border:1px solid var(--border-strong, var(--border));
+box-shadow:var(--card-shadow);
+background:var(--surface-solid);
+}
+.trust-card h3,.work-card h3,.category h3,.feature-card h3{color:var(--text);}
+.trust-card p,.work-card p,.category p,.feature-card p{color:var(--secondary);}
+.feature-card,.trust-card,.work-card,.category,.bento > div{
+border-radius:20px;
+padding:28px;
+transition:transform 0.2s,border-color 0.2s,box-shadow 0.2s;
+}
+.feature-card{padding:28px;border-radius:20px;}
+.feature-card:hover{transform:translateY(-4px);border-color:var(--accent);box-shadow:0 8px 32px rgba(124,58,237,0.12);}
+.feature-icon{font-size:32px;display:block;margin-bottom:16px;}
+.feature-card h3{font-family:"Cormorant Garamond",serif;font-size:22px;margin-bottom:8px;}
+.feature-card p{color:var(--secondary);font-size:14px;line-height:1.6;}
+
+/* Comparison table */
+.comparison{padding:100px 80px;}
+.comparison-table{width:100%;border-collapse:collapse;margin-top:40px;font-size:14px;}
+.comparison-table th,.comparison-table td{padding:14px 18px;border:1px solid var(--border);text-align:left;}
+.comparison-table th{background:var(--table-header-bg);font-weight:600;}
+.comparison-table tr:nth-child(even){background:var(--surface);}
+
+/* FAQ */
+.faq-section{padding:100px 80px;max-width:800px;margin:0 auto;}
+.faq-list{margin-top:40px;}
+.faq-list details{border:1px solid var(--border);border-radius:12px;margin-bottom:12px;padding:0;overflow:hidden;}
+.faq-list summary{padding:20px 24px;cursor:pointer;font-weight:500;list-style:none;}
+.faq-list summary::-webkit-details-marker{display:none;}
+.faq-list details[open] summary{border-bottom:1px solid var(--border);}
+.faq-list details p{padding:0 24px 20px;color:var(--secondary);line-height:1.7;}
+
+/* Stats fix — use p.stat-number not h1 */
+.stat-card .stat-number{font-family:"Cormorant Garamond",serif;font-size:48px;font-weight:700;color:var(--accent);margin-bottom:8px;}
+.stat-card h2{font-size:16px;font-weight:400;color:var(--secondary);}
+
+/* CTA */
+.cta-heading{font-family:"Cormorant Garamond",serif;font-size:36px;margin:16px 0 32px;color:var(--text);}
+
+/* Testimonials cite */
+.testimonial footer cite{display:block;font-size:12px;color:var(--secondary);margin-top:4px;font-style:normal;}
+
+/* Feature pages */
+.feature-nav{position:relative;height:70px;}
+.feature-main{padding:60px 80px;min-height:70vh;}
+.feature-hero{max-width:720px;margin-bottom:48px;}
+.feature-lead{font-size:18px;color:var(--secondary);line-height:1.7;margin-top:16px;}
+.coming-soon-badge{display:inline-block;margin-top:20px;padding:8px 16px;background:var(--accent);color:#fff;border-radius:999px;font-size:13px;}
+.feature-body{max-width:800px;line-height:1.8;color:var(--text-muted);}
+.feature-body h2{font-family:"Cormorant Garamond",serif;color:var(--text);margin:32px 0 12px;}
+.feature-body ul{margin:16px 0;padding-left:24px;}
+.feature-cta{text-align:center;padding:60px 0;}
+.feature-footer{text-align:center;padding:40px;color:var(--secondary);font-size:13px;}
+.feature-footer a{color:var(--accent);}
+
+@media(max-width:768px){
+.navbar{padding:0 16px;height:auto;min-height:72px;flex-wrap:wrap;gap:12px;}
+.nav-links{display:none;}
+.auth-buttons{flex-wrap:wrap;gap:8px;}
+.auth-buttons .login-btn,.auth-buttons .nav-button{padding:10px 16px;font-size:13px;}
+.hero{padding:100px 24px 60px;flex-direction:column;}
+.hero-right{display:none;}
+.about-product,.features,.comparison,.faq-section,.feature-main{padding:60px 24px;}
+.features-grid{grid-template-columns:1fr;}
+.bento{grid-template-columns:1fr;}
+.workflow-grid{grid-template-columns:1fr;}
+.trust{grid-template-columns:1fr 1fr;}
+.stats{grid-template-columns:1fr 1fr;}
+.comparison-table{font-size:12px;display:block;overflow-x:auto;}
 }

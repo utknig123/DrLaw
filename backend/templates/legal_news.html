@@ -1,0 +1,112 @@
+{% extends "base_feature.html" %}
+{% block content %}
+<section class="feature-hero">
+    <div class="eyebrow">📰 LEGAL NEWS</div>
+    <h1>Daily Legal Digest</h1>
+    <p class="feature-lead">Supreme Court, High Courts, new bills — explained for citizens with official source links</p>
+</section>
+
+<section class="subscribe-box ui-card" style="margin-bottom:40px;text-align:center;">
+    <h2 style="font-family:'Cormorant Garamond',serif;margin-bottom:12px;">Get daily updates by email</h2>
+    <div style="display:flex;gap:12px;max-width:480px;margin:0 auto;flex-wrap:wrap;">
+        <input type="email" id="subEmail" placeholder="your@email.com" style="flex:1;min-width:200px;padding:12px 16px;border:1px solid var(--border-strong);border-radius:12px;font-size:14px;background:var(--bg-alt);color:var(--text);" />
+        <button class="primary" id="subBtn">Subscribe</button>
+    </div>
+    <p id="subMsg" style="margin-top:12px;font-size:14px;color:var(--secondary);"></p>
+</section>
+
+<section class="feature-body">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:24px;">
+        <h2 style="font-family:'Cormorant Garamond',serif;margin:0;">Today's Headlines</h2>
+        <button type="button" id="showBookmarks" class="primary" style="padding:8px 16px;font-size:13px;">⭐ Saved (<span id="bookmarkCount">0</span>)</button>
+    </div>
+
+    <div id="newsList">
+    {% for item in news_items %}
+    <article class="news-card" data-id="{{ loop.index }}">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;">
+            <span style="font-size:12px;color:var(--accent);font-weight:600;">{{ item.category }} · {{ item.date }}</span>
+            <button type="button" class="bookmark-btn" data-id="{{ loop.index }}" title="Save" style="background:none;border:none;cursor:pointer;font-size:18px;opacity:0.6;">☆</button>
+        </div>
+        <h3 style="font-size:20px;margin:8px 0;font-family:'Cormorant Garamond',serif;color:var(--text);">{{ item.title }}</h3>
+        <p style="color:var(--text-muted);line-height:1.7;margin-bottom:12px;">{{ item.summary }}</p>
+        <div class="news-impact"><strong>How this affects you:</strong> {{ item.citizen_impact }}</div>
+        <div style="display:flex;gap:12px;margin-top:12px;flex-wrap:wrap;align-items:center;">
+            <span style="font-size:12px;color:var(--secondary);">Source: {{ item.source }}</span>
+            {% if item.source_url %}
+            <a href="{{ item.source_url }}" target="_blank" rel="noopener" style="font-size:13px;color:var(--accent);">Read official doc ↗</a>
+            {% else %}
+            <a href="https://www.sci.gov.in" target="_blank" rel="noopener" style="font-size:13px;color:var(--accent);">Supreme Court ↗</a>
+            {% endif %}
+        </div>
+    </article>
+    {% endfor %}
+    </div>
+
+    <div id="bookmarkPanel" style="display:none;margin-top:24px;">
+        <h3 style="font-family:'Cormorant Garamond',serif;margin-bottom:16px;">Saved articles</h3>
+        <div id="bookmarkList"></div>
+    </div>
+</section>
+
+<script>
+const BM_KEY = 'drlaw_news_bookmarks';
+function getBookmarks() { try { return JSON.parse(localStorage.getItem(BM_KEY) || '[]'); } catch { return []; } }
+function saveBookmarks(arr) { localStorage.setItem(BM_KEY, JSON.stringify(arr)); updateBookmarkUI(); }
+
+function updateBookmarkUI() {
+    const bm = getBookmarks();
+    document.getElementById('bookmarkCount').textContent = bm.length;
+    document.querySelectorAll('.bookmark-btn').forEach(btn => {
+        const id = btn.dataset.id;
+        const saved = bm.includes(id);
+        btn.textContent = saved ? '★' : '☆';
+        btn.style.opacity = saved ? '1' : '0.6';
+        btn.style.color = saved ? 'var(--warning)' : 'inherit';
+    });
+}
+
+document.querySelectorAll('.bookmark-btn').forEach(btn => {
+    btn.onclick = () => {
+        const id = btn.dataset.id;
+        let bm = getBookmarks();
+        if (bm.includes(id)) bm = bm.filter(x => x !== id);
+        else bm.push(id);
+        saveBookmarks(bm);
+    };
+});
+
+document.getElementById('showBookmarks').onclick = () => {
+    const panel = document.getElementById('bookmarkPanel');
+    const list = document.getElementById('bookmarkList');
+    const bm = getBookmarks();
+    if (!bm.length) { list.innerHTML = '<p style="color:var(--secondary);">No saved articles yet.</p>'; }
+    else {
+        list.innerHTML = bm.map(id => {
+            const card = document.querySelector(`.news-card[data-id="${id}"]`);
+            if (!card) return '';
+            const title = card.querySelector('h3')?.textContent || 'Article';
+            return `<div class="news-card" style="padding:16px;"><strong>${title}</strong> <button onclick="document.querySelector('.news-card[data-id=\\'${id}\\']')?.scrollIntoView({behavior:'smooth'})" style="margin-left:8px;padding:4px 10px;border:1px solid var(--border);border-radius:8px;background:var(--bg-alt);cursor:pointer;color:var(--text);">Go to</button></div>`;
+        }).join('');
+    }
+    panel.style.display = panel.style.display === 'none' ? 'block' : 'none';
+};
+
+updateBookmarkUI();
+
+document.getElementById('subBtn').onclick = async () => {
+    const email = document.getElementById('subEmail').value.trim();
+    const msg = document.getElementById('subMsg');
+    if (!email) { msg.textContent = 'Enter your email.'; return; }
+    try {
+        const res = await fetch('/api/news/subscribe', {
+            method: 'POST', headers: {'Content-Type':'application/json'},
+            body: JSON.stringify({email})
+        });
+        const d = await res.json();
+        msg.textContent = d.message || 'Subscribed!';
+        msg.style.color = 'var(--success)';
+    } catch { msg.textContent = 'Failed. Try again.'; msg.style.color = 'var(--danger)'; }
+};
+</script>
+{% endblock %}

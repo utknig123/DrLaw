@@ -1,123 +1,42 @@
 <!DOCTYPE html>
-<html lang="en">
-
+<html lang="en" data-theme="light">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>DrLaw Chat</title>
+    <meta name="description" content="{{ site_name }} — AI legal chat with hybrid search, citations, BNS/BNSS/BSA analysis.">
+    <title>{{ site_name }} Chat</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/theme.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/components.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/chat.css') }}">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;700&family=Cormorant+Garamond:wght@400;600;700&display=swap" rel="stylesheet">
-    <style>
-        /* Rename button (matches delete button styling) */
-        .hi-actions{ display:flex; align-items:center; gap:2px; flex-shrink:0; }
-        .hi-edit{
-            background:none !important;
-            border:none;
-            color:var(--secondary);
-            font-size:13px;
-            line-height:1;
-            padding:0 4px !important;
-            cursor:pointer;
-            opacity:0;
-            transition:.2s;
-        }
-        .history-item:hover .hi-edit{ opacity:1; }
-        .hi-edit:hover{ color:var(--blue); }
-        .hi-rename-input{
-            flex:1;
-            min-width:0;
-            background:rgba(255,255,255,.06);
-            border:1px solid rgba(255,77,157,.35);
-            border-radius:8px;
-            color:white;
-            font-size:13px;
-            font-family:inherit;
-            padding:4px 8px;
-            outline:none;
-        }
-        .history-empty{
-            color:var(--secondary);
-            font-size:12px;
-            padding:8px 4px;
-            opacity:.7;
-        }
-        .history-limit{
-            font-size:10px;
-            color:var(--secondary);
-            padding:0 4px;
-            opacity:.7;
-        }
-        /* Dropdowns: native option popups default to white - keep them dark */
-        select, select option, select optgroup{
-            background-color:#14151F !important;
-            color:#fff !important;
-        }
-
-        /* AI answers arrive as rich HTML (tables etc.) */
-        .msg.ai .bubble{ white-space:normal; }
-        .msg.ai .bubble p{ margin:0 0 10px; }
-        .msg.ai .bubble p:last-child{ margin-bottom:0; }
-        .msg.ai .bubble h1, .msg.ai .bubble h2, .msg.ai .bubble h3, .msg.ai .bubble h4{
-            font-family:"Cormorant Garamond",serif;
-            color:#fff !important;
-            margin:16px 0 8px;
-        }
-        .msg.ai .bubble h3{ font-size:22px; }
-        .msg.ai .bubble table{
-            width:100%;
-            border-collapse:collapse;
-            margin:12px 0;
-            font-size:13px;
-        }
-        /* Answers carry inline styles like background-color:#f0f0f0 on
-           header rows - override everything so text stays readable */
-        .msg.ai .bubble tr, .msg.ai .bubble thead, .msg.ai .bubble tbody{
-            background:transparent !important;
-        }
-        .msg.ai .bubble th, .msg.ai .bubble td{
-            border:1px solid rgba(255,255,255,.12) !important;
-            padding:8px 10px !important;
-            text-align:left;
-            background:transparent !important;
-            color:white !important;
-        }
-        .msg.ai .bubble th{
-            background:linear-gradient(90deg,rgba(255,77,157,.18),rgba(108,124,255,.18)) !important;
-            font-weight:600;
-        }
-        .msg.ai .bubble div{ background:transparent !important; color:inherit !important; }
-        .msg.ai .bubble ul, .msg.ai .bubble ol{ padding-left:20px; margin:8px 0; }
-        /* Lawyer email button can hold long addresses */
-        .lc-actions{ flex-wrap:wrap; }
-        .lc-btn{ min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-    </style>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Cormorant+Garamond:wght@400;600;700&display=swap" rel="stylesheet">
 </head>
-
 <body data-username="{{ session.username or 'there' }}">
 
-    <!-- DOODLES -->
-    <div class="doodles">
-        <span>⚖</span>
-        <span>§</span>
-        <span>🏛</span>
-        <span>📜</span>
-        <span>⚖</span>
+    <button class="menu-toggle" id="menuToggle" type="button" aria-label="Open menu">☰</button>
+    <div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+    <div class="doodles" aria-hidden="true">
+        <span>⚖</span><span>§</span><span>🏛</span><span>📜</span><span>⚖</span>
     </div>
 
-    <!-- SIDEBAR -->
-    <aside class="sidebar">
-
-        <div class="logo">
-            <img src="{{ url_for('static', filename='assets/DrLaw.svg') }}" alt="DrLaw Logo" class="logo-svg">
-            <span>DrLaw</span>
-        </div>
+    <aside class="sidebar" id="sidebar">
+        <a href="{{ url_for('index') }}" class="logo">
+            <div class="logo-circle"><img src="{{ url_for('static', filename='assets/DrLaw.svg') }}" alt="{{ site_name }}" class="logo-svg"></div>
+            <span>{{ site_name }}</span>
+        </a>
 
         <button class="new-chat" type="button">+ New Chat</button>
 
+        <nav class="chat-nav">
+            <a href="{{ url_for('finance_page') }}">📊 Tax & Accounts</a>
+            <a href="{{ url_for('contract_page') }}">🧬 Contract Genome</a>
+            <a href="{{ url_for('booking_page') }}">📅 Book a Lawyer</a>
+            <a href="{{ url_for('legal_news_page') }}">📰 Legal News</a>
+            <a href="{{ url_for('lawyer_dashboard') }}">⚖️ Lawyer Portal</a>
+        </nav>
+
         <div class="history-label">Recent <span class="history-limit" id="historyLimit"></span></div>
-        <div class="history" id="history">
-            <!-- conversations rendered by JS -->
-        </div>
+        <div class="history" id="history"></div>
 
         <div class="language">
             <label for="language">Language</label>
@@ -137,84 +56,60 @@
         </div>
 
         <div class="profile">
+            <button class="theme-toggle compact" type="button" style="margin-bottom:10px">
+                <span class="theme-icon">🌙</span><span class="theme-label">Dark</span>
+            </button>
             <div class="avatar">{{ (session.username or 'U')[0]|upper }}</div>
             <div>
                 <h4>{{ session.username or 'User' }}</h4>
                 <button class="logout" type="button">Logout</button>
             </div>
         </div>
-
     </aside>
 
-
-    <!-- MAIN CHAT -->
     <main class="chat">
-
-        <!-- Empty state -->
         <div class="welcome" id="welcome">
             <h1><span id="greeting">Hello</span>, <span>{{ session.username or 'there' }}</span></h1>
-            <p>How can I help today?</p>
-
+            <p>Ask anything — Universal Legal Search runs automatically on every question.</p>
+            <span class="search-badge">🔍 Hybrid search: vector + knowledge graph + BNS/BNSS/BSA</span>
             <div class="suggestions" id="suggestions">
-                <button type="button">Can my landlord increase rent?</button>
-                <button type="button">What are my consumer rights?</button>
-                <button type="button">My employer hasn't paid me.</button>
-                <button type="button">How do I file a police complaint?</button>
+                <button type="button">Can my landlord increase rent without notice?</button>
+                <button type="button">What are my rights if arrested under BNSS?</button>
+                <button type="button">My employer hasn't paid salary for 2 months.</button>
+                <button type="button">Is cloud evidence admissible under BSA 2023?</button>
             </div>
         </div>
-
-        <!-- Chat transcript (hidden until first message) -->
         <div class="chat-stream" id="stream" aria-live="polite"></div>
-
-        <!-- Composer -->
         <form class="chat-input" id="composer" autocomplete="off">
-            <textarea
-                id="prompt"
-                rows="1"
-                maxlength="1500"
-                placeholder="Describe your legal situation…  (Enter to send, Shift+Enter for newline)"></textarea>
-            <div class="composer-meta">
-                <span class="counter" id="counter">0 / 1500</span>
-            </div>
-            <button type="submit" class="send-btn" id="send" aria-label="Send message" disabled>➜</button>
+            <textarea id="prompt" rows="1" maxlength="2500" placeholder="Describe your legal situation…"></textarea>
+            <div class="composer-meta"><span class="counter" id="counter">0 / 2500</span></div>
+            <button type="submit" class="send-btn" id="send" aria-label="Send" disabled>➜</button>
         </form>
-
     </main>
 
-
-    <!-- LAWYERS WIDGET -->
     <div class="lawyers-widget" id="lawyersWidget">
-
-        <button class="lawyers-trigger" type="button" id="lawyersTrigger" aria-expanded="false" aria-controls="lawyersPanel">
-            <span class="dot"></span> ⚖ Lawyers Near You
+        <button class="lawyers-trigger" type="button" id="lawyersTrigger">
+            <span class="dot"></span> ⚖ Find a Lawyer
         </button>
-
-        <div class="lawyers-panel" id="lawyersPanel" role="dialog" aria-label="Lawyers near you">
-            <div class="lp-head">
-                <div>
-                    <h3>Lawyers Near You</h3>
-                    <p class="lp-loc">📍 Mumbai, Maharashtra</p>
-                </div>
-                <button class="lp-close" id="lawyersClose" aria-label="Close">×</button>
+        <div class="lawyers-panel" id="lawyersPanel">
+            <div class="lp-head" style="display:flex;justify-content:space-between">
+                <div><h3>Verified Lawyers</h3><p class="lp-loc">Book a consultation</p></div>
+                <button class="lp-close" id="lawyersClose" type="button">×</button>
             </div>
-
-            <input type="search" class="lp-search" id="lawyerSearch" placeholder="Filter by name or specialty…">
-
+            <input type="search" class="lp-search" id="lawyerSearch" placeholder="Search by name or specialty…">
             <div class="lp-filters" id="lpFilters">
-                <button class="chip active" data-filter="all">All</button>
-                <button class="chip" data-filter="Corporate">Corporate</button>
-                <button class="chip" data-filter="Property">Property</button>
-                <button class="chip" data-filter="Litigation">Litigation</button>
-                <button class="chip" data-filter="Tax">Tax</button>
+                <button class="chip active" data-filter="all" type="button">All</button>
+                <button class="chip" data-filter="Property" type="button">Property</button>
+                <button class="chip" data-filter="Employment" type="button">Employment</button>
+                <button class="chip" data-filter="Family" type="button">Family</button>
+                <button class="chip" data-filter="Consumer" type="button">Consumer</button>
             </div>
-
-            <div class="lawyer-list" id="lawyerList"><!-- rendered by JS --></div>
+            <div class="lawyer-list" id="lawyerList"></div>
         </div>
     </div>
 
-
+    <script src="{{ url_for('static', filename='js/theme.js') }}"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
     <script src="{{ url_for('static', filename='js/chatPage.js') }}"></script>
 </body>
-
 </html>

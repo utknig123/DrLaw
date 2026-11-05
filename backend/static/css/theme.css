@@ -1,0 +1,103 @@
+/* DrLaw Theme — Light (default) + Dark */
+/* Light / Beige theme (default) */
+:root,
+[data-theme="light"] {
+    --bg: #FAF8F5;
+    --bg-alt: #F5F0E8;
+    --surface: rgba(255, 255, 255, 0.85);
+    --surface-solid: #FFFFFF;
+    --border: rgba(0, 0, 0, 0.12);
+    --border-strong: rgba(0, 0, 0, 0.18);
+    --text: #1A1A2E;
+    --text-muted: #5C5C6F;
+    --secondary: #6B7280;
+    --accent: #7C3AED;
+    --accent-light: #A78BFA;
+    --pink: #DB2777;
+    --purple: #7C3AED;
+    --blue: #4F46E5;
+    --success: #059669;
+    --warning: #D97706;
+    --danger: #DC2626;
+    --danger-bg: rgba(220, 38, 38, 0.1);
+    --glow-opacity: 0.08;
+    --noise-opacity: 0.02;
+    --navbar-bg: rgba(250, 248, 245, 0.92);
+    --card-shadow: 0 4px 24px rgba(0, 0, 0, 0.06);
+    --table-header-bg: #F5F0E8;
+    --hero-gradient: linear-gradient(135deg, #FAF8F5 0%, #F5F0E8 50%, #EDE8DF 100%);
+}
+
+/* Dark theme */
+[data-theme="dark"] {
+    --bg: #090A0F;
+    --bg-alt: #12141C;
+    --surface: rgba(255, 255, 255, 0.03);
+    --surface-solid: #12141C;
+    --border: rgba(255, 255, 255, 0.08);
+    --text: #FFFFFF;
+    --text-muted: #A0A6B5;
+    --secondary: #A0A6B5;
+    --accent: #C06DFF;
+    --accent-light: #FF4D9D;
+    --pink: #FF4D9D;
+    --purple: #C06DFF;
+    --blue: #6C7CFF;
+    --success: #34D399;
+    --warning: #FBBF24;
+    --danger: #F87171;
+    --danger-bg: rgba(248, 113, 113, 0.12);
+    --glow-opacity: 0.15;
+    --noise-opacity: 0.03;
+    --navbar-bg: rgba(9, 10, 15, 0.85);
+    --card-shadow: 0 4px 24px rgba(0, 0, 0, 0.3);
+    --table-header-bg: rgba(255, 255, 255, 0.06);
+    --hero-gradient: linear-gradient(135deg, #090A0F 0%, #12141C 100%);
+}
+
+/* Theme toggle button */
+.theme-toggle {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 14px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--text);
+    font-size: 13px;
+    font-family: inherit;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+.theme-toggle:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+.theme-toggle svg {
+    width: 16px;
+    height: 16px;
+}
+
+/* Respect system preference on first visit */
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+        --bg: #090A0F;
+        --bg-alt: #12141C;
+        --surface: rgba(255, 255, 255, 0.03);
+        --surface-solid: #12141C;
+        --border: rgba(255, 255, 255, 0.08);
+        --text: #FFFFFF;
+        --text-muted: #A0A6B5;
+        --secondary: #A0A6B5;
+        --accent: #C06DFF;
+        --pink: #FF4D9D;
+        --purple: #C06DFF;
+        --blue: #6C7CFF;
+        --glow-opacity: 0.15;
+        --navbar-bg: rgba(9, 10, 15, 0.85);
+        --card-shadow: 0 4px 24px rgba(0, 0, 0, 0.3);
+        --table-header-bg: rgba(255, 255, 255, 0.06);
+        --hero-gradient: linear-gradient(135deg, #090A0F 0%, #12141C 100%);
+    }
+}

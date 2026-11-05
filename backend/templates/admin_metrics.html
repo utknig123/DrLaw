@@ -1,0 +1,82 @@
+{% extends "base_feature.html" %}
+{% block content %}
+<section class="feature-hero">
+    <div class="eyebrow">🔒 ADMIN ONLY</div>
+    <h1>RAG &amp; LLM Performance Metrics</h1>
+    <p class="feature-lead">Live numbers computed from the last {{ metrics.count | default(0) }} logged queries — not a static scoreboard.</p>
+</section>
+<section class="feature-body">
+    {% if not metrics or metrics.count == 0 %}
+    <p class="empty-state">No queries logged yet. Ask a few questions in chat, then refresh this page.</p>
+    {% else %}
+
+    <h2 class="section-title" style="margin-top:0;">Index &amp; Retrieval</h2>
+    <div class="lawyer-grid">
+        <div class="ui-card"><h3>{{ rag_stats.chunks }}</h3><p class="text-muted">Chunks indexed</p></div>
+        <div class="ui-card"><h3>{{ rag_stats.vectors }}</h3><p class="text-muted">Vectors in Qdrant</p></div>
+        <div class="ui-card"><h3>{{ rag_stats.graph_entities }}</h3><p class="text-muted">Knowledge graph entities</p></div>
+        <div class="ui-card"><h3>{{ rag_stats.graph_edges }}</h3><p class="text-muted">Knowledge graph edges</p></div>
+    </div>
+
+    <h2 class="section-title">Answer Quality</h2>
+    <div class="lawyer-grid">
+        <div class="ui-card"><h3 class="{{ 'text-danger' if metrics.hallucination_rate > 0.15 else 'text-success' }}">{{ (metrics.hallucination_rate * 100) | round(1) }}%</h3><p class="text-muted">Hallucination flag rate (validator caught something)</p></div>
+        <div class="ui-card"><h3 class="{{ 'text-danger' if metrics.zero_retrieval_rate > 0.1 else 'text-success' }}">{{ (metrics.zero_retrieval_rate * 100) | round(1) }}%</h3><p class="text-muted">Zero-retrieval rate (no sources found)</p></div>
+        <div class="ui-card"><h3>{{ metrics.avg_source_count }}</h3><p class="text-muted">Avg sources per answer</p></div>
+        <div class="ui-card"><h3>{{ (metrics.refinement_used_rate * 100) | round(1) }}%</h3><p class="text-muted">Groq critique/refine pass used</p></div>
+        <div class="ui-card"><h3>{{ (metrics.model_b_used_rate * 100) | round(1) }}%</h3><p class="text-muted">Model B (2nd-model) critique contributed</p></div>
+    </div>
+
+    <h2 class="section-title">Latency</h2>
+    <div class="lawyer-grid">
+        <div class="ui-card"><h3>{{ metrics.latency_ms.avg }} ms</h3><p class="text-muted">Average end-to-end</p></div>
+        <div class="ui-card"><h3>{{ metrics.latency_ms.p50 }} ms</h3><p class="text-muted">p50</p></div>
+        <div class="ui-card"><h3>{{ metrics.latency_ms.p95 }} ms</h3><p class="text-muted">p95</p></div>
+        <div class="ui-card"><h3>{{ (metrics.cache_hit_rate * 100) | round(1) }}%</h3><p class="text-muted">Semantic cache hit rate</p></div>
+    </div>
+
+    {% if metrics.retrieval_stage_avg_ms %}
+    <h3 style="margin-top:24px;">Retrieval stage breakdown (avg ms, cache misses only)</h3>
+    <table class="genome-table" style="width:100%;">
+        <thead><tr><th>Stage</th><th>Avg ms</th></tr></thead>
+        <tbody>
+        {% for stage, ms in metrics.retrieval_stage_avg_ms.items() %}
+            <tr><td>{{ stage }}</td><td>{{ ms }}</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% endif %}
+
+    <h2 class="section-title">Token Usage</h2>
+    <div class="lawyer-grid">
+        <div class="ui-card"><h3>{{ metrics.avg_prompt_tokens or '—' }}</h3><p class="text-muted">Avg prompt tokens</p></div>
+        <div class="ui-card"><h3>{{ metrics.avg_completion_tokens or '—' }}</h3><p class="text-muted">Avg completion tokens</p></div>
+    </div>
+
+    <h2 class="section-title">Semantic Cache</h2>
+    <p class="text-muted">{{ 'Connected' if cache_stats.enabled else 'Disabled (Redis unavailable)' }}{% if cache_stats.enabled %} · {{ cache_stats.cached_entries }} cached answers{% endif %}</p>
+
+    {% if metrics.topic_counts %}
+    <h3 style="margin-top:24px;">Query topics</h3>
+    <table class="genome-table" style="width:100%;">
+        <thead><tr><th>Topic</th><th>Count</th></tr></thead>
+        <tbody>
+        {% for topic, count in metrics.topic_counts.items() %}
+            <tr><td>{{ topic }}</td><td>{{ count }}</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% endif %}
+    {% endif %}
+
+    <h2 class="section-title">Architecture</h2>
+    <ul>
+        <li>Retrieval: dense vector (Qdrant, HNSW) + BM25 lexical + knowledge-graph expansion, fused with weighted RRF</li>
+        <li>Reranking: local cross-encoder over fused candidates before context compression</li>
+        <li>Context: hierarchical parent/child chunking with overlap; extractive sentence-level compression at answer time</li>
+        <li>Generation: two-pass Groq (generate → critique → refine), with Model B (fine-tuned distilgpt2) running a parallel second-model critique</li>
+        <li>Caching: Redis semantic cache for repeated first-turn questions (exact + embedding-similarity match)</li>
+        <li>Run <code>python scripts/evaluate_rag.py</code> for a golden-question regression check</li>
+    </ul>
+</section>
+{% endblock %}

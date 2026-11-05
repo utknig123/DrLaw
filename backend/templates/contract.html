@@ -1,0 +1,89 @@
+{% extends "base_feature.html" %}
+{% block content %}
+<section class="feature-hero">
+    <div class="eyebrow">🧬 CONTRACT GENOME</div>
+    <h1>AI Contract DNA Analysis</h1>
+    <p class="feature-lead">Upload or paste any contract — get obligations, risks, hidden clauses, and a DNA health score</p>
+</section>
+
+<section class="feature-body">
+    <div class="ui-card" style="margin-bottom:24px;">
+        <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:16px;">
+            <span class="badge" style="background:var(--bg-alt);">📄 Paste text</span>
+            <span class="badge" style="background:var(--bg-alt);">⚡ ~30 sec analysis</span>
+            <span class="badge" style="background:var(--bg-alt);">🔒 Private</span>
+        </div>
+        <textarea id="contractText" rows="14" placeholder="Paste your contract, lease agreement, employment letter, or NDA here (minimum 50 characters)..."></textarea>
+        <div style="display:flex;gap:12px;margin-top:16px;flex-wrap:wrap;">
+            <button class="primary" id="analyzeBtn">🧬 Analyze Contract</button>
+            <button type="button" id="clearBtn" style="padding:12px 20px;border:1px solid var(--border-strong);border-radius:10px;background:transparent;color:var(--text);cursor:pointer;">Clear</button>
+        </div>
+    </div>
+
+    <div id="contractResults"></div>
+</section>
+
+<style>
+textarea{width:100%;padding:16px;border:1px solid var(--border-strong);border-radius:16px;font-family:inherit;font-size:14px;line-height:1.6;background:var(--bg-alt);color:var(--text);resize:vertical;}
+.dna-score{text-align:center;padding:32px;border-radius:20px;background:var(--bg-alt);margin-bottom:24px;border:1px solid var(--border-strong);}
+.dna-score .score{font-size:64px;font-weight:700;font-family:"Cormorant Garamond",serif;}
+.dna-score .label{font-size:14px;color:var(--secondary);}
+.section-block{margin:16px 0;padding:24px;border:1px solid var(--border-strong);border-radius:20px;background:var(--surface-solid);box-shadow:var(--card-shadow);}
+.section-block h3{font-family:"Cormorant Garamond",serif;margin-bottom:12px;color:var(--text);}
+.risk-high{color:var(--danger);font-weight:600;}
+.risk-medium{color:var(--warning);}
+.risk-low{color:var(--success);}
+.genome-table{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px;border-radius:12px;overflow:hidden;}
+.genome-table th,.genome-table td{padding:10px 14px;border:1px solid var(--border-strong);text-align:left;}
+.genome-table th{background:var(--table-header-bg);font-weight:600;}
+</style>
+
+<script>
+document.getElementById('clearBtn').onclick = () => {
+    document.getElementById('contractText').value = '';
+    document.getElementById('contractResults').innerHTML = '';
+};
+
+document.getElementById('analyzeBtn').onclick = async () => {
+    const text = document.getElementById('contractText').value.trim();
+    const el = document.getElementById('contractResults');
+    if (text.length < 50) { el.innerHTML = '<div class="ui-card"><p class="risk-high">Please paste at least 50 characters of contract text.</p></div>'; return; }
+    el.innerHTML = '<div class="ui-card shimmer" style="height:100px;border-radius:20px;"></div><p style="color:var(--secondary);margin-top:12px;">Analyzing contract DNA… 15–30 seconds.</p>';
+    document.getElementById('analyzeBtn').disabled = true;
+    try {
+        const res = await fetch('/api/contract/analyze', {
+            method: 'POST', credentials: 'include',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({text})
+        });
+        const d = await res.json();
+        if (!res.ok) { el.innerHTML = `<div class="ui-card"><p class="risk-high">${d.error}</p></div>`; return; }
+        const scoreColor = d.dna_score >= 70 ? 'var(--success)' : d.dna_score >= 40 ? 'var(--warning)' : 'var(--danger)';
+        let html = `<div class="ui-card"><div class="dna-score"><div class="score" style="color:${scoreColor}">${d.dna_score}</div><div class="label">Contract DNA Score / 100</div><p style="margin-top:12px;color:var(--text);">${d.summary||''}</p></div></div>`;
+        const sections = [
+            ['Obligations', d.obligations, ['party','obligation','deadline']],
+            ['Penalties', d.penalties, ['trigger','penalty','amount']],
+            ['Liabilities', d.liabilities, ['type','description','cap']],
+            ['Payment Terms', d.payment_terms, ['term','amount','schedule']],
+            ['Deadlines', d.deadlines, ['event','date','consequence']],
+        ];
+        sections.forEach(([title, items, cols]) => {
+            if (!items || !items.length) return;
+            html += `<div class="section-block"><h3>${title}</h3><table class="genome-table"><thead><tr>${cols.map(c=>`<th>${c}</th>`).join('')}</tr></thead><tbody>`;
+            items.forEach(row => { html += '<tr>' + cols.map(c => `<td>${row[c]||'—'}</td>`).join('') + '</tr>'; });
+            html += '</tbody></table></div>';
+        });
+        if (d.risky_clauses?.length) {
+            html += '<div class="section-block"><h3>⚠️ Risky Clauses</h3>';
+            d.risky_clauses.forEach(r => { html += `<p class="risk-${r.risk_level}"><strong>[${r.risk_level}]</strong> ${r.clause} — ${r.reason}</p>`; });
+            html += '</div>';
+        }
+        if (d.hidden_clauses?.length) html += `<div class="section-block"><h3>🔍 Hidden Clauses</h3><ul>${d.hidden_clauses.map(c=>`<li>${c}</li>`).join('')}</ul></div>`;
+        if (d.missing_clauses?.length) html += `<div class="section-block"><h3>❌ Missing Clauses</h3><ul>${d.missing_clauses.map(c=>`<li>${c}</li>`).join('')}</ul></div>`;
+        if (d.recommendations?.length) html += `<div class="section-block"><h3>💡 Recommendations</h3><ul>${d.recommendations.map(c=>`<li>${c}</li>`).join('')}</ul></div>`;
+        el.innerHTML = html;
+    } catch(e) { el.innerHTML = '<div class="ui-card"><p class="risk-high">Analysis failed. Please try again.</p></div>'; }
+    finally { document.getElementById('analyzeBtn').disabled = false; }
+};
+</script>
+{% endblock %}

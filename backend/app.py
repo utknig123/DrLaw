@@ -1,13 +1,12 @@
 from flask_cors import CORS
-from flask import Flask, request, jsonify, render_template, redirect, url_for, session, flash
+from flask import Flask, request, jsonify, render_template, redirect, url_for, session, flash, Response
+from werkzeug.middleware.proxy_fix import ProxyFix
 from authlib.integrations.flask_client import OAuth
 import os
 import json
 import nltk
 import numpy as np
 import PyPDF2
-from sentence_transformers import SentenceTransformer
-import faiss
 import nltk.data
 import time
 import requests
@@ -17,10 +16,41 @@ from functools import wraps
 from supabase import create_client, Client
 from dotenv import load_dotenv
 import threading
-from transformers import AutoTokenizer, AutoModelForCausalLM
-import torch
 import re
 import sys
+
+# Local modules
+from config import (
+    SITE_NAME, SITE_TAGLINE, SITE_URL, SITE_DESCRIPTION,
+    GROQ_API_KEY, GROQ_API_URL, GROQ_MODEL, GROQ_MAX_TOKENS,
+    GROQ_TEMPERATURE_GENERATE, GROQ_TEMPERATURE_CRITIQUE, GROQ_TEMPERATURE_REFINE,
+    LANGUAGES, MAX_PROMPT_CHARS, MAX_CONVERSATIONS, DISABLE_REFINEMENT, REFINEMENT_MODE,
+    ENABLE_MODEL_B_PARALLEL_CRITIQUE,
+    PDF_BUCKET, SUPABASE_URL as CFG_SUPABASE_URL, SUPABASE_KEY as CFG_SUPABASE_KEY,
+    RAG_CONTEXT_MAX_CHARS, RAG_TOP_K, RAG_TOP_K_FUSED,
+    CHUNK_PARENT_SIZE, CHUNK_CHILD_SIZE, CHUNK_OVERLAP,
+    EMBEDDING_MODEL, EMBEDDING_QUERY_PREFIX,
+)
+from prompts import build_generation_prompt, build_refinement_prompt, build_critique_prompt
+from security import rate_limit, validate_question, apply_security_headers
+from services.groq_client import call_groq, call_groq_with_usage, stream_groq
+from services.knowledge_graph import KnowledgeGraph
+from services.chunking import HierarchicalChunker
+from services.vector_store import VectorStore
+from services.lexical_index import BM25Index
+from services.retrieval_pipeline import retrieve as pipeline_retrieve
+from services.semantic_cache import SemanticCache
+from services.contract_genome import analyze_contract
+from services.finance_analysis import analyze_financial_docs
+from services.legal_topics import detect_topics, get_topic_guidance
+from services.legal_citations import linkify_citations
+from services.answer_validator import validate_and_fix
+from services.llm_metrics import log_query_metrics
+from services.rag_monitoring import compute_metrics_summary
+from services import legal_news
+from services import lawyers as lawyer_service
+from services import lawyer_chat
+from features_data import FEATURES
 
 # Windows consoles default to cp1252 which cannot print the emoji used in
 # our log messages; force UTF-8 so startup doesn't crash.
@@ -42,9 +72,23 @@ cors_origins_env = os.environ.get("CORS_ORIGINS", "http://localhost:3000")
 cors_origins = [o.strip() for o in cors_origins_env.split(",") if o.strip()]
 CORS(app, supports_credentials=True, origins=cors_origins)
 
+# Hugging Face Spaces (and any other reverse proxy) terminates HTTPS in front
+# of the container. Trust the forwarded host/proto so sessions, redirects, and
+# the Google OAuth callback use the public https URL.
+_behind_proxy = (
+    os.environ.get("TRUST_PROXY", "").lower() in ("1", "true", "yes")
+    or bool(os.environ.get("SPACE_ID"))
+    or os.environ.get("RENDER", "").lower() == "true"
+)
+if _behind_proxy:
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=1)
+    app.config["PREFERRED_URL_SCHEME"] = "https"
+    app.config["SESSION_COOKIE_SECURE"] = True
+    app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+
 # Initialize Supabase client with error handling
-SUPABASE_URL = os.environ.get("SUPABASE_URL")
-SUPABASE_KEY = os.environ.get("SUPABASE_KEY")
+SUPABASE_URL = CFG_SUPABASE_URL
+SUPABASE_KEY = CFG_SUPABASE_KEY
 
 if not SUPABASE_URL or not SUPABASE_KEY:
     print("⚠️ WARNING: SUPABASE_URL or SUPABASE_KEY not set in environment variables")
@@ -76,90 +120,43 @@ google = oauth.register(
     client_kwargs={'scope': 'openid email profile'},
 )
 
-GROQ_API_KEY = os.environ.get("GROQ_API_KEY")
-GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions"
-# llama-3.1-8b-instant was shut down by Groq (Aug 16, 2026); use their recommended replacement
-GROQ_MODEL = os.environ.get("GROQ_MODEL", "openai/gpt-oss-20b")
+@app.context_processor
+def inject_globals():
+    return {
+        "site_name": SITE_NAME,
+        "site_tagline": SITE_TAGLINE,
+        "site_url": SITE_URL.rstrip("/"),
+        "site_description": SITE_DESCRIPTION,
+    }
+
+@app.after_request
+def add_security_headers(response):
+    return apply_security_headers(response)
+
+
+from concurrent.futures import ThreadPoolExecutor
+
+# Runs Model B's local critique concurrently with the Groq critique call so
+# self-reflection from a second model costs ~0 extra wall-clock time.
+_critique_executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="model_b_critique")
+
+# Model B was fine-tuned on generic/US-flavored synthetic data — filter out
+# critiques that clearly don't apply to Indian law rather than let them
+# confuse the refinement pass.
+_US_LAW_MARKERS = re.compile(r"\b(Federal Rule|FLSA|United States|U\.S\.|Fair Labor Standards)\b", re.I)
+
+
+def _is_sane_model_b_critique(text: str | None) -> bool:
+    if not text or len(text.strip()) < 15:
+        return False
+    if _US_LAW_MARKERS.search(text):
+        return False
+    return True
 
 
 critique_model = None
 critique_tokenizer = None
 critique_model_loaded = False
-
-def translate_text(text, dest_language='hi', src_language='en'):
-    try:
-        if not text or text.strip() == '':
-            return text
-            
-        # Split long text into chunks (Google Translate has URL length limits)
-        max_chunk_length = 4000  # Safe chunk size
-        chunks = []
-        
-        # If text is short, translate directly
-        if len(text) <= max_chunk_length:
-            chunks = [text]
-        else:
-            # Split by sentences or paragraphs to preserve meaning
-            sentences = text.split('. ')
-            current_chunk = ""
-            for sentence in sentences:
-                if len(current_chunk) + len(sentence) + 2 <= max_chunk_length:
-                    current_chunk += sentence + ". "
-                else:
-                    if current_chunk:
-                        chunks.append(current_chunk.strip())
-                    current_chunk = sentence + ". "
-            if current_chunk:
-                chunks.append(current_chunk.strip())
-        
-        # Translate each chunk and combine
-        translated_chunks = []
-        for chunk in chunks:
-            if not chunk.strip():
-                continue
-                
-            # URL encode the chunk
-            encoded_text = urllib.parse.quote(chunk)
-            
-            # Google Translate API endpoint
-            url = f"https://translate.googleapis.com/translate_a/single?client=gtx&sl={src_language}&tl={dest_language}&dt=t&q={encoded_text}"
-            
-            response = requests.get(url, timeout=15)
-            if response.status_code == 200:
-                translation_data = response.json()
-                if translation_data and len(translation_data) > 0 and len(translation_data[0]) > 0:
-                    # Concatenate all translation segments (not just first word!)
-                    translated_segments = []
-                    for segment in translation_data[0]:
-                        if segment and len(segment) > 0:
-                            translated_segments.append(segment[0])
-                    if translated_segments:
-                        translated_chunk = ''.join(translated_segments)
-                        translated_chunks.append(translated_chunk)
-                    else:
-                        translated_chunks.append(chunk)  # Fallback to original
-                else:
-                    translated_chunks.append(chunk)  # Fallback to original
-            else:
-                print(f"Translation API error {response.status_code} for chunk")
-                translated_chunks.append(chunk)  # Fallback to original
-        
-        # Combine all translated chunks
-        if translated_chunks:
-            return ' '.join(translated_chunks)
-        else:
-            return text  # Return original if all translations failed
-        
-    except Exception as e:
-        print(f"Translation error: {e}")
-        import traceback
-        traceback.print_exc()
-        return text  # Return original text on any error
-
-LANGUAGES = {
-    'en': 'English', 'hi': 'Hindi', 'bn': 'Bengali', 'te': 'Telugu', 'mr': 'Marathi',
-    'ta': 'Tamil', 'gu': 'Gujarati', 'kn': 'Kannada', 'ml': 'Malayalam', 'pa': 'Punjabi', 'or': 'Odia'
-}
 
 def load_critique_model():
     global critique_model, critique_tokenizer, critique_model_loaded
@@ -190,9 +187,11 @@ def load_critique_model():
             try:
                 try:
                     from peft import PeftModel
+                    from transformers import AutoTokenizer, AutoModelForCausalLM
+                    import torch
                 except ImportError:
-                    print("⚠️ PEFT library not installed. Install it to use fine-tuned model:")
-                    print("   pip install peft")
+                    print("⚠️ PEFT/torch not installed. Install them to use the fine-tuned model:")
+                    print("   pip install peft torch transformers")
                     raise ImportError("PEFT library required for fine-tuned model")
                 
                 print("🔄 Loading base model...")
@@ -223,6 +222,8 @@ def load_critique_model():
         
         # Fallback to base model
         print("🔄 Loading Model B (distilgpt2 ~82M params) for fast critique generation...")
+        from transformers import AutoTokenizer, AutoModelForCausalLM
+        import torch
         model_name = "distilgpt2"
         
         print("🔄 Loading tokenizer...")
@@ -256,6 +257,63 @@ def load_critique_model():
         critique_model_loaded = False
         return False
 
+def translate_text(text, dest_language='hi', src_language='en'):
+    try:
+        if not text or text.strip() == '':
+            return text
+            
+        max_chunk_length = 4000
+        chunks = []
+        
+        if len(text) <= max_chunk_length:
+            chunks = [text]
+        else:
+            sentences = text.split('. ')
+            current_chunk = ""
+            for sentence in sentences:
+                if len(current_chunk) + len(sentence) + 2 <= max_chunk_length:
+                    current_chunk += sentence + ". "
+                else:
+                    if current_chunk:
+                        chunks.append(current_chunk.strip())
+                    current_chunk = sentence + ". "
+            if current_chunk:
+                chunks.append(current_chunk.strip())
+        
+        translated_chunks = []
+        for chunk in chunks:
+            if not chunk.strip():
+                continue
+            encoded_text = urllib.parse.quote(chunk)
+            url = f"https://translate.googleapis.com/translate_a/single?client=gtx&sl={src_language}&tl={dest_language}&dt=t&q={encoded_text}"
+            response = requests.get(url, timeout=15)
+            if response.status_code == 200:
+                translation_data = response.json()
+                if translation_data and len(translation_data) > 0 and len(translation_data[0]) > 0:
+                    translated_segments = []
+                    for segment in translation_data[0]:
+                        if segment and len(segment) > 0:
+                            translated_segments.append(segment[0])
+                    if translated_segments:
+                        translated_chunks.append(''.join(translated_segments))
+                    else:
+                        translated_chunks.append(chunk)
+                else:
+                    translated_chunks.append(chunk)
+            else:
+                print(f"Translation API error {response.status_code} for chunk")
+                translated_chunks.append(chunk)
+        
+        if translated_chunks:
+            return ' '.join(translated_chunks)
+        return text
+        
+    except Exception as e:
+        print(f"Translation error: {e}")
+        import traceback
+        traceback.print_exc()
+        return text
+
 def generate_critique_with_gemma(question: str, initial_answer: str) -> str:
     global critique_model, critique_tokenizer, critique_model_loaded
     
@@ -274,25 +332,7 @@ def generate_critique_with_gemma(question: str, initial_answer: str) -> str:
         
         # Create concise prompt for faster generation
         prompt_start = time.time()
-        critique_prompt = f"""Analyze this legal answer for errors in 8 categories:
-
-1. Factual accuracy errors
-2. Logical and reasoning errors  
-3. Legal terminology errors
-4. Completeness gaps
-5. Compliance issues
-6. Structural problems
-7. Contextual relevance
-8. Practical applicability
-
-Question: {question[:200]}
-
-Answer: {initial_answer[:1000]}
-
-Provide critique in this format:
-- Category 1: [issue or "OK"]
-- Category 2: [issue or "OK"]
-... (one line per category, be concise)"""
+        critique_prompt = build_critique_prompt(question, initial_answer)
 
         prompt_time = time.time() - prompt_start
         print(f"⏱️ [TIMING] Prompt creation: {prompt_time:.3f}s")
@@ -444,56 +484,9 @@ class PDFProcessor:
                 text += page_text + "\n"
         return text
 
-class TextChunker:
-    def __init__(self, chunk_size: int = 500):
-        self.chunk_size = chunk_size
-        try:
-            nltk.data.find('tokenizers/punkt')
-        except LookupError:
-            nltk.download('punkt', quiet=True)
-    
-    def chunk_text(self, text: str) -> list:
-        sentences = nltk.sent_tokenize(text)
-        chunks = []
-        current_chunk = ""
-        for sentence in sentences:
-            if len(current_chunk) + len(sentence) > self.chunk_size:
-                chunks.append(current_chunk)
-                current_chunk = sentence
-            else:
-                current_chunk += " " + sentence if current_chunk else sentence
-        if current_chunk:
-            chunks.append(current_chunk)
-        return chunks
-
 def call_groq_api(prompt: str, api_key: str) -> str:
-    headers = {
-        "Authorization": f"Bearer {api_key}",
-        "Content-Type": "application/json"
-    }
-    data = {
-        "model": GROQ_MODEL,
-        "messages": [
-            {"role": "user", "content": prompt}
-        ],
-        "temperature": 0.7,
-        "max_tokens": 2048
-    }
-    response = requests.post(GROQ_API_URL, json=data, headers=headers, timeout=30)
-    if response.status_code == 200:
-        result = response.json()
-        message = result["choices"][0]["message"]
-        content = (message.get("content") or "").strip()
-        if content:
-            return content
-        # Some Groq reasoning models may return empty content with reasoning filled
-        reasoning = (message.get("reasoning") or "").strip()
-        if reasoning:
-            return reasoning
-        raise Exception(f"Groq API returned empty content for model {GROQ_MODEL}")
-    else:
-        error_msg = f"Groq API error {response.status_code}: {response.text}"
-        raise Exception(error_msg)
+    """Backward-compatible wrapper."""
+    return call_groq(prompt, api_key)
 
 class RAGSystem:
     def __init__(self, api_key: str = None, supabase_client=None):
@@ -505,150 +498,376 @@ class RAGSystem:
         self.chunker = None
         self.embedding_model = None
         self.llm = None
-        self.index = None
-        self.chunks = []
-        self.is_trained = False
+        self.chunks = []          # list of dicts: chunk_id/parent_id/text/parent_text/source/page
+        self.chunks_by_id = {}
         self.supabase = supabase_client
-        self.pdf_bucket = "legal_pdfs"
+        self.pdf_bucket = PDF_BUCKET
         self.api_key_missing = False
 
         # Storage setup
         self.storage_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "storage")
         os.makedirs(self.storage_dir, exist_ok=True)
-        self.index_path = os.path.join(self.storage_dir, "faiss_index.bin")
-        self.metadata_path = os.path.join(self.storage_dir, "chunks_metadata.json")
+        self.metadata_path = os.path.join(self.storage_dir, "chunks_metadata_v2.json")
+        self.knowledge_graph = KnowledgeGraph(self.storage_dir)
+        self.vector_store = VectorStore(self.storage_dir)
+        self.bm25_index = BM25Index()
+        self.semantic_cache = SemanticCache()
+        self.last_citations = []
+        self.last_retrieval_timings = {}
 
-        # Initialize index as None - will be loaded lazily
-        self.index = None
         self.index_initialized = False
 
-        # Initialize API key only
         try:
             if not api_key:
                 self.api_key_missing = True
                 print("Warning: GROQ_API_KEY not set. Set GROQ_API_KEY in environment.")
-            else:
-                # Groq API key validated on first request
-                pass
         except Exception as e:
             print(f"Warning: API init failed: {e}")
-    
+
     def load_pdf_processor(self):
         if self.pdf_processor is None:
             self.pdf_processor = PDFProcessor()
-    
+
     def load_chunker(self):
         if self.chunker is None:
-            self.chunker = TextChunker()
-    
-    def load_embedding_model(self):
+            self.chunker = HierarchicalChunker(
+                parent_size=CHUNK_PARENT_SIZE, child_size=CHUNK_CHILD_SIZE, overlap=CHUNK_OVERLAP,
+            )
+
+    def load_embedding_model(self, force_reload=False):
+        if force_reload:
+            self.embedding_model = None
+            self._embed_backend = None
         if self.embedding_model is None:
-            print("Loading sentence transformer model...")
-            self.embedding_model = SentenceTransformer('paraphrase-albert-small-v2')
-            print("Model loaded successfully")
-    
+            backend = os.environ.get("EMBEDDING_BACKEND", "auto").lower()
+            if backend in ("auto", "sentence-transformers", "sentence_transformers"):
+                try:
+                    from sentence_transformers import SentenceTransformer
+                    print(f"Loading embedding model {EMBEDDING_MODEL} via sentence-transformers (CPU)...")
+                    self.embedding_model = SentenceTransformer(EMBEDDING_MODEL, device='cpu')
+                    self._embed_backend = "st"
+                    print("Embedding model loaded successfully")
+                    return
+                except Exception as e:
+                    if backend != "auto":
+                        raise
+                    print(f"sentence-transformers unavailable ({e}); using fastembed")
+            from fastembed import TextEmbedding
+            cache_dir = os.environ.get("FASTEMBED_CACHE_PATH") or None
+            print(f"Loading embedding model {EMBEDDING_MODEL} via fastembed...")
+            embed_kwargs = {"model_name": EMBEDDING_MODEL}
+            if cache_dir:
+                embed_kwargs["cache_dir"] = cache_dir
+            self.embedding_model = TextEmbedding(**embed_kwargs)
+            self._embed_backend = "fastembed"
+            print("Embedding model loaded successfully")
+
+    def _encode_passages(self, texts: list[str]):
+        """Batch-encode passages/sentences (no query prefix)."""
+        self.load_embedding_model()
+        if getattr(self, "_embed_backend", None) == "fastembed":
+            return [np.asarray(v, dtype=float) for v in self.embedding_model.embed(list(texts))]
+        return self.embedding_model.encode(texts, show_progress_bar=False, batch_size=32)
+
+    def encode_query(self, text: str):
+        """Encode a query with auto-reload if torch meta-tensor corruption occurs."""
+        import threading
+        if not hasattr(self, '_emb_lock'):
+            self._emb_lock = threading.Lock()
+        with self._emb_lock:
+            for attempt in range(2):
+                try:
+                    self.load_embedding_model(force_reload=(attempt > 0))
+                    if getattr(self, "_embed_backend", None) == "fastembed":
+                        # fastembed applies the BGE query prefix itself.
+                        return np.asarray(next(self.embedding_model.query_embed([text])), dtype=float)
+                    return self.embedding_model.encode([EMBEDDING_QUERY_PREFIX + text], show_progress_bar=False)
+                except (NotImplementedError, RuntimeError) as e:
+                    print(f"⚠️ Embedding encode failed (attempt {attempt + 1}): {e}")
+                    self.embedding_model = None
+                    self._embed_backend = None
+            raise RuntimeError("Embedding model failed after reload")
+
     def load_llm(self):
         if self.api_key_missing:
             raise RuntimeError("GROQ_API_KEY is missing. Please set it in your environment.")
         if self.llm is None:
             self.llm = "groq_loaded"
-    
+
     def load_or_create_index(self):
+        """Load persisted chunk metadata (vectors live in Qdrant's own on-disk
+        storage and are loaded by VectorStore itself — nothing to do there)."""
         if self.index_initialized:
             return
-        
-        if os.path.exists(self.index_path) and os.path.exists(self.metadata_path):
+        if os.path.exists(self.metadata_path):
             try:
-                print("Loading existing FAISS index...")
-                self.index = faiss.read_index(self.index_path)
-                with open(self.metadata_path, 'r') as f:
+                with open(self.metadata_path, 'r', encoding='utf-8') as f:
                     self.chunks = json.load(f)
-                self.index_initialized = True
-                self.is_trained = len(self.chunks) > 0
-                print(f"✅ Loaded existing index with {len(self.chunks)} chunks")
-                return
+                self.chunks_by_id = {c["chunk_id"]: c for c in self.chunks}
+                print(f"✅ Loaded {len(self.chunks)} chunks; {self.vector_store.count()} vectors in Qdrant")
+                if self.chunks and not self.knowledge_graph.nodes:
+                    self.knowledge_graph.build_from_chunks(self.chunks)
+                if self.chunks:
+                    self.bm25_index.build(self.chunks)
             except Exception as e:
-                print(f"⚠️ Failed to load existing index: {e}. Creating new one...")
-        
-        self.load_embedding_model()
-        test_embedding = self.embedding_model.encode(["test"])
-        dimension = test_embedding.shape[1]
-        
-        quantizer = faiss.IndexFlatL2(dimension)
-        self.index = faiss.IndexIVFFlat(quantizer, dimension, 50)
-        self.chunks = []
+                print(f"⚠️ Failed to load chunk metadata: {e}. Starting empty.")
+                self.chunks, self.chunks_by_id = [], {}
         self.index_initialized = True
-        print(f"Created new FAISS index with dimension: {dimension}")
-    
-    def save_index_and_chunks(self):
+
+    def save_chunks(self):
         try:
-            faiss.write_index(self.index, self.index_path)
-            with open(self.metadata_path, 'w') as f:
-                json.dump(self.chunks, f)
+            with open(self.metadata_path, 'w', encoding='utf-8') as f:
+                json.dump(self.chunks, f, ensure_ascii=False)
         except Exception as e:
-            print(f"Error saving index: {e}")
-    
+            print(f"Error saving chunk metadata: {e}")
+
+    def _ingest_text(self, text: str, source: str) -> int:
+        """Hierarchically chunk, batch-embed, and upsert one document's text.
+        Returns the number of child chunks added."""
+        self.load_chunker()
+        self.load_embedding_model()
+        new_chunks = self.chunker.chunk_document(text, source=source)
+        if not new_chunks:
+            return 0
+
+        batch_size = 8 if getattr(self, "_embed_backend", None) == "fastembed" else 32
+        for i in range(0, len(new_chunks), batch_size):
+            batch = new_chunks[i:i + batch_size]
+            vectors = self._encode_passages([c["text"] for c in batch])
+            self.vector_store.upsert(batch, vectors)
+            self.chunks.extend(batch)
+
+        return len(new_chunks)
+
+    def ingest_local_pdfs(self, pdf_dir: str | None = None) -> str:
+        """Process every *.pdf sitting next to the app directly from disk —
+        no Supabase round-trip needed. Skips files already ingested."""
+        pdf_dir = pdf_dir or os.path.dirname(os.path.abspath(__file__))
+        if not self.index_initialized:
+            self.load_or_create_index()
+        self.load_pdf_processor()
+
+        existing_sources = {c.get("source") for c in self.chunks}
+        pdf_files = sorted(f for f in os.listdir(pdf_dir) if f.lower().endswith(".pdf"))
+        processed, skipped, total_chunks = [], [], 0
+
+        for pdf_name in pdf_files:
+            if pdf_name in existing_sources:
+                skipped.append(pdf_name)
+                continue
+            path = os.path.join(pdf_dir, pdf_name)
+            try:
+                text = self.pdf_processor.extract_text(path)
+                n = self._ingest_text(text, source=pdf_name)
+                total_chunks += n
+                processed.append(pdf_name)
+                print(f"✅ Ingested {pdf_name}: {n} chunks")
+            except Exception as e:
+                print(f"⚠️ Failed to ingest {pdf_name}: {e}")
+
+        if processed:
+            self.save_chunks()
+            self.chunks_by_id = {c["chunk_id"]: c for c in self.chunks}
+            self.bm25_index.build(self.chunks)
+            self.knowledge_graph.build_from_chunks(self.chunks)
+
+        msg = f"Ingested {len(processed)} new PDF(s), {total_chunks} chunks. Skipped {len(skipped)} already-processed."
+        print(msg)
+        return msg
+
     def download_and_process_pdf(self, pdf_name: str) -> str:
+        """Admin path: pull one PDF from Supabase storage and ingest it (for
+        documents uploaded there rather than shipped alongside the app)."""
+        temp_path = os.path.join(self.storage_dir, pdf_name)
         try:
-            # Ensure index is initialized
             if not self.index_initialized:
                 self.load_or_create_index()
-            
             self.load_pdf_processor()
-            self.load_chunker()
-            self.load_embedding_model()
-            
-            # Check if already processed
-            if any(pdf_name in chunk.get('source', '') for chunk in self.chunks):
+
+            if any(pdf_name == c.get('source', '') for c in self.chunks):
                 return f"PDF {pdf_name} was already processed."
-            
-            # Download PDF from Supabase
-            print(f"d {pdf_name} from Supabase...")
+
+            print(f"Downloading {pdf_name} from Supabase...")
             pdf_data = self.supabase.storage.from_(self.pdf_bucket).download(pdf_name)
-            
-            # Save to temporary file
-            temp_path = os.path.join(self.storage_dir, pdf_name)
             with open(temp_path, 'wb') as f:
                 f.write(pdf_data)
-            
-            # Process the PDF
+
             text = self.pdf_processor.extract_text(temp_path)
-            new_chunks = self.chunker.chunk_text(text)
-            
-            # Process chunks in batches to reduce memory peaks
-            batch_size = 5
-            for i in range(0, len(new_chunks), batch_size):
-                batch_chunks = new_chunks[i:i+batch_size]
-                embeddings = self.embedding_model.encode(batch_chunks)
-                
-                # Train index if needed
-                if not self.is_trained and len(embeddings) >= 50:
-                    self.index.train(embeddings.astype(np.float32))
-                    self.is_trained = True
-                
-                # Add to index if trained
-                if self.is_trained:
-                    self.index.add(embeddings.astype(np.float32))
-                
-                # Add metadata
-                chunk_metadata = [{'text': chunk, 'source': pdf_name} for chunk in batch_chunks]
-                self.chunks.extend(chunk_metadata)
-            
-            self.save_index_and_chunks()
-            
-            # Clean up temporary file
-            os.remove(temp_path)
-            
-            return f"Successfully processed {len(new_chunks)} chunks from {pdf_name}"
-            
+            n = self._ingest_text(text, source=pdf_name)
+
+            self.save_chunks()
+            self.chunks_by_id = {c["chunk_id"]: c for c in self.chunks}
+            self.bm25_index.build(self.chunks)
+            self.knowledge_graph.build_from_chunks(self.chunks)
+            return f"Successfully processed {n} chunks from {pdf_name}"
         except Exception as e:
-            # Clean up if temp file was created
-            temp_path = os.path.join(self.storage_dir, pdf_name)
+            return f"Error processing PDF from Supabase: {str(e)}"
+        finally:
             if os.path.exists(temp_path):
                 os.remove(temp_path)
-            return f"Error processing PDF from Supabase: {str(e)}"
-    
-    def query(self, question: str, conversation_history=None, language='en', top_k: int = 3) -> str:
+
+    def _retrieve_context(self, question: str, top_k: int | None = None) -> str:
+        """Parallel hybrid retrieval (dense vector + BM25 + knowledge graph)
+        → RRF fusion → cross-encoder rerank → extractive compression."""
+        top_k = top_k or RAG_TOP_K
+        if not self.index_initialized:
+            self.load_or_create_index()
+        self.load_embedding_model()
+        if not self.chunks or self.vector_store.count() == 0:
+            return "No legal documents have been processed yet."
+        try:
+            query_emb = self.encode_query(question)
+            context, citations, timings = pipeline_retrieve(
+                question, query_emb, self.chunks_by_id,
+                self.vector_store, self.bm25_index, self.knowledge_graph,
+                top_k_fused=RAG_TOP_K_FUSED, top_k_final=top_k,
+                max_context_chars=RAG_CONTEXT_MAX_CHARS,
+                embed_fn=self._encode_passages,
+            )
+            self.last_citations = citations
+            self.last_retrieval_timings = timings
+            return context
+        except Exception as e:
+            print(f"Retrieval pipeline error: {e}")
+            return "No legal documents have been processed yet."
+
+    def _trim_conversation(self, conversation_history, max_turns=2) -> str:
+        if not conversation_history:
+            return ""
+        recent = conversation_history[-(max_turns * 2):]
+        lines = []
+        for message in recent:
+            role = "User" if message.get("role") == "user" else "DrLaw"
+            content = (message.get("content") or "")[:400]
+            lines.append(f"{role}: {content}")
+        return "Recent conversation:\n" + "\n".join(lines) if lines else ""
+
+    def prepare_prompt(self, question: str, conversation_history=None, language='en', top_k: int | None = None) -> str:
+        context = self._retrieve_context(question, top_k)
+        conversation_context = self._trim_conversation(conversation_history)
+        output_language = LANGUAGES.get(language, 'English')
+        question_for_model = translate_text(question, 'en', language) if language != 'en' else question
+        topic_guidance = get_topic_guidance(question_for_model)
+        return build_generation_prompt(
+            context=context,
+            conversation_context=conversation_context,
+            question=question_for_model,
+            output_language=output_language,
+            topic_guidance=topic_guidance,
+        )
+
+    def generate_quality_answer(
+        self, question: str, conversation_history=None, language='en',
+    ) -> tuple[str, dict]:
+        """Two-pass Groq generation + validation (Model A + Groq critique/refine),
+        with Model B run as a parallel second-model self-reflection check, and
+        a Redis semantic cache short-circuit for repeated first-turn questions."""
+        t0 = time.time()
+        meta = {"refinement_used": False, "validation_issues": [], "topics": detect_topics(question), "cache_hit": False}
+        output_language = LANGUAGES.get(language, 'English')
+        question_en = translate_text(question, 'en', language) if language != 'en' else question
+
+        is_first_turn = not conversation_history
+        cache_query_emb = None
+        if is_first_turn:
+            try:
+                cache_query_emb = self.encode_query(question_en)[0]
+            except Exception as e:
+                print(f"⚠️ Cache embedding failed (continuing without semantic cache lookup): {e}")
+            cached = self.semantic_cache.get(question_en, language, query_embedding=cache_query_emb)
+            if cached:
+                meta["cache_hit"] = True
+                meta["cache_type"] = cached.get("cache_type")
+                answer = cached["answer"]
+                log_query_metrics(
+                    question, model=GROQ_MODEL, latency_ms=(time.time() - t0) * 1000,
+                    refinement_used=cached.get("meta", {}).get("refinement_used", False),
+                    validation_issues=[], source_count=cached.get("meta", {}).get("source_count", 0),
+                    answer_chars=len(answer), topics=meta["topics"], cache_hit=True,
+                )
+                meta["source_count"] = cached.get("meta", {}).get("source_count", 0)
+                return answer, meta
+
+        prompt = self.prepare_prompt(question, conversation_history, language)
+        source_count = len(getattr(self, 'last_citations', []) or [])
+        usage = {}
+
+        try:
+            initial, usage = call_groq_with_usage(prompt, GROQ_API_KEY, temperature=GROQ_TEMPERATURE_GENERATE)
+        except Exception as e:
+            log_query_metrics(question, model=GROQ_MODEL, latency_ms=(time.time()-t0)*1000,
+                              refinement_used=False, validation_issues=[], source_count=source_count,
+                              answer_chars=0, topics=meta["topics"], error=str(e))
+            raise
+
+        final = initial
+        if not DISABLE_REFINEMENT and REFINEMENT_MODE == "groq":
+            meta["refinement_used"] = True
+
+            model_b_future = None
+            if ENABLE_MODEL_B_PARALLEL_CRITIQUE:
+                model_b_future = _critique_executor.submit(generate_critique_with_gemma, question_en, initial)
+
+            try:
+                critique = call_groq(
+                    build_critique_prompt(question_en, initial),
+                    GROQ_API_KEY, temperature=GROQ_TEMPERATURE_CRITIQUE,
+                )
+            except Exception as e:
+                print(f"⚠️ Groq critique failed: {e}")
+                critique = ""
+
+            if model_b_future is not None:
+                try:
+                    model_b_critique = model_b_future.result(timeout=8)
+                except Exception as e:
+                    print(f"⚠️ Model B critique failed/timed out: {e}")
+                    model_b_critique = None
+                if _is_sane_model_b_critique(model_b_critique):
+                    critique = f"{critique}\n\nSecond-model automated check:\n{model_b_critique[:400]}"
+                    meta["model_b_used"] = True
+
+            if critique.strip():
+                try:
+                    final = call_groq(
+                        build_refinement_prompt(initial, output_language, critique, question_en,
+                                                 is_followup=bool(conversation_history)),
+                        GROQ_API_KEY, temperature=GROQ_TEMPERATURE_REFINE,
+                    )
+                except Exception as e:
+                    print(f"⚠️ Groq refinement failed, using initial answer: {e}")
+                    final = initial
+                    meta["refinement_used"] = False
+
+        final, issues = validate_and_fix(final, question_en)
+        meta["validation_issues"] = issues
+        final = linkify_citations(final)
+
+        if is_first_turn and not issues and source_count > 0:
+            self.semantic_cache.set(
+                question_en, language, final,
+                meta={"source_count": source_count, "refinement_used": meta["refinement_used"]},
+                query_embedding=cache_query_emb,
+            )
+
+        log_query_metrics(
+            question, model=GROQ_MODEL,
+            latency_ms=(time.time() - t0) * 1000,
+            refinement_used=meta["refinement_used"],
+            validation_issues=issues,
+            source_count=source_count,
+            answer_chars=len(final),
+            topics=meta["topics"],
+            prompt_tokens=usage.get("prompt_tokens"),
+            completion_tokens=usage.get("completion_tokens"),
+            retrieval_timings=self.last_retrieval_timings,
+            cache_hit=False,
+            model_b_used=meta.get("model_b_used", False),
+        )
+        meta["source_count"] = source_count
+        return final, meta
+
+    def query(self, question: str, conversation_history=None, language='en', top_k: int = 8) -> str:
         query_start_time = time.time()
         print(f"\n{'='*60}")
         print(f"⏱️ [QUERY START] {time.strftime('%H:%M:%S')} - Question: {question[:50]}...")
@@ -664,95 +883,33 @@ class RAGSystem:
             
             self.load_embedding_model()
             self.load_llm()
-            query_embedding = self.embedding_model.encode([question])
-            if len(self.chunks) == 0 or not self.is_trained:
-                context = "No legal documents have been processed yet. The system is still initializing."
-            else:
-                try:
-                    scores, indices = self.index.search(query_embedding.astype(np.float32), top_k)
-                    context = " ".join([self.chunks[i]['text'] for i in indices[0] if i < len(self.chunks)])
-                except Exception as e:
-                    print(f"Error searching index: {e}")
-                    context = "No legal documents have been processed yet. The system is still initializing."
+            context = self._retrieve_context(question, RAG_TOP_K)
             
-            conversation_context = ""
-            if conversation_history:
-                conversation_context = "Previous conversation:\n"
-                for message in conversation_history:
-                    role = "User" if message.get('role') == 'user' else "DrLAW"
-                    conversation_context += f"{role}: {message.get('content')}\n"
+            conversation_context = self._trim_conversation(conversation_history)
             
             output_language = LANGUAGES.get(language, 'English')
-            disable_refinement = os.environ.get('DISABLE_REFINEMENT', 'false').lower() == 'true'
+            disable_refinement = DISABLE_REFINEMENT
             
             question_for_model = question
             if language != 'en':
                 question_for_model = translate_text(question, 'en', language)
             
-            generation_prompt = f"""You are DrLAW, a legal AI advisor. Provide detailed legal advice based on the following context:
-
-CONTEXT FROM LEGAL DOCUMENTS:
-{context}
-
-{conversation_context}
-
-Current Question: {question_for_model}
-
-CRITICAL: Format your response EXACTLY as follows with proper HTML table tags. DO NOT include any greetings, introductions, or "Dear Client" text. Start directly with the answer:
-
-1. **Brief Answer** section (200-300 words) - explain the legal situation clearly
-
-2. **Detailed Explanation** section with EXACTLY these HTML tables:
-
-### Legal Roadmap
-<table border="1" cellpadding="10" cellspacing="0" style="border-collapse: collapse; width: 100%;">
-<thead>
-<tr style="background-color: #f0f0f0;">
-<th>Step</th>
-<th>Description</th>
-</tr>
-</thead>
-<tbody>
-<tr><td>1. [Step name]</td><td>[Description of the step]</td></tr>
-<tr><td>2. [Step name]</td><td>[Description of the step]</td></tr>
-<tr><td>3. [Step name]</td><td>[Description of the step]</td></tr>
-</tbody>
-</table>
-
-### Required Documentation
-<table border="1" cellpadding="10" cellspacing="0" style="border-collapse: collapse; width: 100%;">
-<thead>
-<tr style="background-color: #f0f0f0;">
-<th>Document</th>
-<th>Description</th>
-</tr>
-</thead>
-<tbody>
-<tr><td>[Document name]</td><td>[Description of the document]</td></tr>
-</tbody>
-</table>
-
-### Applicable Laws
-<table border="1" cellpadding="10" cellspacing="0" style="border-collapse: collapse; width: 100%;">
-<thead>
-<tr style="background-color: #f0f0f0;">
-<th>Law</th>
-<th>Description</th>
-</tr>
-</thead>
-<tbody>
-<tr><td>[Law name]</td><td>[Description of the law]</td></tr>
-</tbody>
-</table>
-
-3. **Brief Conclusion** (2-3 sentences)
-
-IMPORTANT: 
-- DO NOT include greetings, introductions, "Dear Client", or any contextual text
-- Start directly with the Brief Answer section
-- Response MUST be in {output_language}
-- Provide a COMPLETE, DETAILED answer with ALL sections and ALL tables
-- The answer should be as detailed in {output_language} as it would be in English"""
+            jurisdiction = "India"
+            if conversation_history:
+                for msg in conversation_history:
+                    content = msg.get('content', '').lower()
+                    if 'jurisdiction:' in content:
+                        jurisdiction = content.split('jurisdiction:')[-1].strip().title()
+                        break
+            
+            generation_prompt = build_generation_prompt(
+                context=context,
+                conversation_context=conversation_context,
+                question=question_for_model,
+                output_language=output_language,
+                jurisdiction=jurisdiction,
+                topic_guidance=get_topic_guidance(question_for_model),
+            )
 
             # Retry logic for rate limits
             max_retries = 3
@@ -823,68 +980,12 @@ IMPORTANT:
                 # Get just the key issues, not the full HTML table
                 critique_summary = critique_text[:500] if len(critique_text) > 500 else critique_text
                 
-                refinement_prompt = f"""You are DrLAW, a legal AI advisor. You previously provided this answer:
-
-{initial_answer}
-
-An expert critique has identified some areas for improvement. Revise your answer to address these issues.
-
-CRITICAL: Maintain EXACTLY the same HTML table format with proper <table> tags. DO NOT include any greetings, introductions, or "Dear Client" text. Start directly with the answer:
-
-1. **Brief Answer** section (200-300 words)
-
-3. **Detailed Explanation** section with EXACTLY these HTML tables:
-
-### Legal Roadmap
-<table border="1" cellpadding="10" cellspacing="0" style="border-collapse: collapse; width: 100%;">
-<thead>
-<tr style="background-color: #f0f0f0;">
-<th>Step</th>
-<th>Description</th>
-</tr>
-</thead>
-<tbody>
-<tr><td>1. [Step name]</td><td>[Description of the step]</td></tr>
-</tbody>
-</table>
-
-### Required Documentation
-<table border="1" cellpadding="10" cellspacing="0" style="border-collapse: collapse; width: 100%;">
-<thead>
-<tr style="background-color: #f0f0f0;">
-<th>Document</th>
-<th>Description</th>
-</tr>
-</thead>
-<tbody>
-<tr><td>[Document name]</td><td>[Description of the document]</td></tr>
-</tbody>
-</table>
-
-### Applicable Laws
-<table border="1" cellpadding="10" cellspacing="0" style="border-collapse: collapse; width: 100%;">
-<thead>
-<tr style="background-color: #f0f0f0;">
-<th>Law</th>
-<th>Description</th>
-</tr>
-</thead>
-<tbody>
-<tr><td>[Law name]</td><td>[Description of the law]</td></tr>
-</tbody>
-</table>
-
-3. **Brief Conclusion** (2-3 sentences)
-
-IMPORTANT: 
-1. DO NOT include greetings, introductions, "Dear Client", or any contextual text
-2. DO NOT include phrases like "Revised Answer", "Expert Critique Response", or "Final Assessment"
-3. Start directly with the Brief Answer section
-4. Provide the improved answer directly with proper HTML table tags
-5. Provide a COMPLETE, DETAILED answer - as detailed in {output_language} as it would be in English
-6. Answer MUST be in {output_language}
-
-Provide your improved answer:"""
+                refinement_prompt = build_refinement_prompt(
+                    initial_answer=initial_answer,
+                    output_language=output_language,
+                    critique_summary=critique_summary,
+                    is_followup=bool(conversation_history),
+                )
 
                 # Retry logic for refinement step
                 for attempt in range(max_retries):
@@ -1064,14 +1165,15 @@ def initialize_rag_system():
         return
     
     print("Initializing RAG system (this happens once at startup)...")
-    
-    pdf_files = ["constitution.pdf"]
-    
-    for pdf_file in pdf_files:
-        print(f"Processing {pdf_file} from Supabase...")
-        result = rag.download_and_process_pdf(pdf_file)
-        print(result)
-    
+
+    # Ingest every *.pdf shipped alongside the app directly from disk — this
+    # is the full legal corpus (Constitution, BNS/BNSS/BSA-era codes, Banking
+    # Regulation Act, Motor Vehicles Act, Prevention of Corruption Act, Code
+    # of Civil Procedure, etc.), not just constitution.pdf. Already-ingested
+    # files are skipped, so this is a no-op on every restart after the first.
+    result = rag.ingest_local_pdfs(os.path.dirname(os.path.abspath(__file__)))
+    print(result)
+
     _rag_initialized = True
     print("✅ RAG system initialization complete. PDFs processed and indexed.")
 
@@ -1119,8 +1221,6 @@ def create_user(username, email, password_hash=None, google_id=None, phone_numbe
 # a `title`; rows sharing a title (per user) form one
 # conversation, so renames persist in chats.title as required.
 # ─────────────────────────────────────────────────────────────
-
-MAX_CONVERSATIONS = 10
 
 def generate_conversation_title(first_question):
     text = (first_question or "").strip()
@@ -1247,9 +1347,6 @@ def login_required(f):
 
 @app.route('/')
 def index():
-    # Landing page for visitors; logged-in users go straight to chat
-    if 'user_id' in session:
-        return redirect(url_for('chat_page'))
     return render_template('landing.html')
 
 @app.route('/chat')
@@ -1269,21 +1366,374 @@ def terms_page():
 def about_page():
     return render_template('about.html')
 
+@app.route('/features/<feature>')
+def features_page(feature):
+    if feature not in FEATURES:
+        return redirect(url_for('index'))
+    data = FEATURES[feature]
+    if data.get("live_url") and not data.get("coming_soon"):
+        return redirect(url_for(data["live_url"]))
+    return render_template(
+        'feature.html',
+        feature_data=data,
+        page_title=f"{data['title']} | {SITE_NAME}",
+        meta_description=data['description'],
+    )
+
+# ── Legal Search (hybrid vector + knowledge graph) ──
+# Universal search is built into chat RAG — redirect standalone page
+@app.route('/search')
+@login_required
+def legal_search():
+    return redirect(url_for('chat_page'))
+
+@app.route('/api/search', methods=['POST'])
+@login_required
+@rate_limit
+def api_legal_search():
+    data = request.json or {}
+    query = data.get('query', '').strip()
+    if not query:
+        return jsonify({'error': 'Query required'}), 400
+    rag.load_or_create_index()
+    query_emb = rag.encode_query(query)
+    context, citations, timings = pipeline_retrieve(
+        query, query_emb, rag.chunks_by_id, rag.vector_store, rag.bm25_index, rag.knowledge_graph,
+        top_k_fused=RAG_TOP_K_FUSED, top_k_final=RAG_TOP_K, max_context_chars=RAG_CONTEXT_MAX_CHARS,
+        embed_fn=rag._encode_passages,
+    )
+    results = [
+        {
+            'text': (rag.chunks_by_id.get(c.get('chunk_id'), {}) or {}).get('text', '')[:500],
+            'source': c.get('source', ''),
+            'page': c.get('page', 'N/A'),
+        }
+        for c in citations
+    ]
+    entities = rag.knowledge_graph.extract_entities(query)
+    return jsonify({
+        'query': query,
+        'results': results,
+        'entities_detected': [e['label'] for e in entities],
+        'graph_entities': len(rag.knowledge_graph.nodes),
+        'search_type': 'hybrid (dense vector + BM25 + knowledge graph, RRF-fused, cross-encoder reranked)',
+        'timings_ms': timings,
+    })
+
+# ── Contract Genome ──
+@app.route('/contract')
+@login_required
+def contract_page():
+    return render_template('contract.html', page_title=f"Contract Genome | {SITE_NAME}")
+
+@app.route('/api/contract/analyze', methods=['POST'])
+@login_required
+@rate_limit
+def api_contract_analyze():
+    data = request.json or {}
+    text = data.get('text', '')
+    if not text:
+        return jsonify({'error': 'Contract text required'}), 400
+    result = analyze_contract(text)
+    if result.get('error'):
+        return jsonify(result), 400
+    return jsonify(result)
+
+# ── Finance / ITR Analysis ──
+@app.route('/finance')
+@login_required
+def finance_page():
+    return render_template('finance.html', page_title=f"Tax & Accounts | {SITE_NAME}")
+
+@app.route('/api/finance/analyze', methods=['POST'])
+@login_required
+@rate_limit
+def api_finance_analyze():
+    data = request.json or {}
+    text = data.get('text', '')
+    doc_type = data.get('doc_type', 'balance_sheet')
+    result = analyze_financial_docs(text, doc_type)
+    if result.get('error'):
+        return jsonify(result), 400
+    return jsonify(result)
+
+# ── Legal News Digest ──
+@app.route('/news')
+def legal_news_page():
+    items = legal_news.get_todays_digest()
+    return render_template('legal_news.html', news_items=items, page_title=f"Legal News | {SITE_NAME}")
+
+@app.route('/api/news/subscribe', methods=['POST'])
+def api_news_subscribe():
+    data = request.json or request.form or {}
+    email = data.get('email', '')
+    ok, msg = legal_news.subscribe(email)
+    if request.is_json or request.headers.get('X-Requested-With') == 'fetch':
+        return jsonify({'success': ok, 'message': msg}), (200 if ok else 400)
+    flash(msg, 'success' if ok else 'danger')
+    return redirect(url_for('legal_news_page'))
+
+@app.route('/api/news/unsubscribe', methods=['GET', 'POST'])
+def api_news_unsubscribe():
+    email = (request.json or request.form or request.args).get('email', '')
+    if email:
+        legal_news.unsubscribe(email)
+    return jsonify({'message': 'Unsubscribed.'})
+
+@app.route('/api/news/send-digest', methods=['POST'])
+@login_required
+def api_send_digest():
+    result = legal_news.send_digest_to_all()
+    return jsonify(result)
+
+# ── Lawyer Dashboard ──
+@app.route('/lawyer/dashboard')
+@login_required
+def lawyer_dashboard():
+    user_id = session.get('user_id')
+    lawyer = lawyer_service.get_lawyer_by_user(user_id)
+    leads = lawyer_service.get_all_leads_for_lawyer(lawyer['id']) if lawyer else []
+    bookings = lawyer_service.get_bookings_for_lawyer(lawyer['id']) if lawyer else []
+    return render_template('lawyer_dashboard.html',
+        lawyer=lawyer, leads=leads, bookings=bookings,
+        page_title=f"Lawyer Dashboard | {SITE_NAME}")
+
+@app.route('/api/lawyer/register', methods=['POST'])
+@login_required
+def api_lawyer_register():
+    ok, msg, lawyer = lawyer_service.register_lawyer(session['user_id'], request.json or {})
+    return jsonify({'success': ok, 'message': msg, 'lawyer': lawyer}), (200 if ok else 400)
+
+@app.route('/api/lawyer/leads/<lead_id>/accept', methods=['POST'])
+@login_required
+def api_accept_lead(lead_id):
+    lawyer = lawyer_service.get_lawyer_by_user(session['user_id'])
+    if not lawyer:
+        return jsonify({'error': 'Not registered as lawyer'}), 403
+    ok, msg = lawyer_service.accept_lead(lead_id, lawyer['id'])
+    return jsonify({'success': ok, 'message': msg}), (200 if ok else 400)
+
+@app.route('/api/lawyer/leads/<lead_id>/reject', methods=['POST'])
+@login_required
+def api_reject_lead(lead_id):
+    lawyer = lawyer_service.get_lawyer_by_user(session['user_id'])
+    if not lawyer:
+        return jsonify({'error': 'Not registered as lawyer'}), 403
+    ok, msg = lawyer_service.reject_lead(lead_id, lawyer['id'])
+    return jsonify({'success': ok, 'message': msg}), (200 if ok else 400)
+
+@app.route('/api/lawyer/bookings/<booking_id>/status', methods=['POST'])
+@login_required
+def api_update_booking_status(booking_id):
+    lawyer = lawyer_service.get_lawyer_by_user(session['user_id'])
+    if not lawyer:
+        return jsonify({'error': 'Not registered as lawyer'}), 403
+    status = (request.json or {}).get('status', '')
+    ok, msg = lawyer_service.update_booking_status(booking_id, lawyer['id'], status)
+    return jsonify({'success': ok, 'message': msg}), (200 if ok else 400)
+
+@app.route('/api/lawyer/profile', methods=['POST'])
+@login_required
+def api_update_lawyer_profile():
+    lawyer = lawyer_service.get_lawyer_by_user(session['user_id'])
+    if not lawyer:
+        return jsonify({'error': 'Not registered as lawyer'}), 403
+    ok, msg = lawyer_service.update_lawyer_profile(lawyer['id'], request.json or {})
+    return jsonify({'success': ok, 'message': msg}), (200 if ok else 400)
+
+@app.route('/api/bookings/<booking_id>/cancel', methods=['POST'])
+@login_required
+def api_cancel_booking(booking_id):
+    ok, msg = lawyer_service.cancel_booking(booking_id, session['user_id'])
+    return jsonify({'success': ok, 'message': msg}), (200 if ok else 400)
+
+@app.route('/api/leads', methods=['POST'])
+@login_required
+def api_create_lead():
+    lead = lawyer_service.create_lead(session['user_id'], request.json or {})
+    return jsonify({'success': True, 'lead': lead})
+
+# ── Booking ──
+@app.route('/book')
+@login_required
+def booking_page():
+    specialty = request.args.get('specialty', '')
+    city = request.args.get('city', '')
+    lawyers_list = lawyer_service.get_lawyers(specialty, city)
+    return render_template('booking.html',
+        lawyers=lawyers_list, specialty=specialty, city=city,
+        page_title=f"Book a Lawyer | {SITE_NAME}")
+
+@app.route('/api/lawyers')
+def api_lawyers():
+    specialty = request.args.get('specialty', '')
+    city = request.args.get('city', '')
+    return jsonify({'lawyers': lawyer_service.get_lawyers(specialty, city)})
+
+@app.route('/api/lawyers/<lawyer_id>/slots')
+def api_lawyer_slots(lawyer_id):
+    return jsonify({'slots': lawyer_service.get_available_slots(lawyer_id)})
+
+@app.route('/api/bookings', methods=['POST'])
+@login_required
+@rate_limit
+def api_create_booking():
+    ok, msg, booking = lawyer_service.create_booking(session['user_id'], request.json or {})
+    return jsonify({'success': ok, 'message': msg, 'booking': booking}), (200 if ok else 400)
+
+@app.route('/api/bookings/mine')
+@login_required
+def api_my_bookings():
+    return jsonify({'bookings': lawyer_service.get_bookings_for_user(session['user_id'])})
+
+@app.route('/api/bookings/<booking_id>/rate', methods=['POST'])
+@login_required
+def api_rate_booking(booking_id):
+    data = request.json or {}
+    ok, msg = lawyer_service.rate_booking(booking_id, session['user_id'], int(data.get('rating', 5)), data.get('review', ''))
+    return jsonify({'success': ok, 'message': msg}), (200 if ok else 400)
+
+# ── Lawyer ↔ User secure chat ──
+@app.route('/api/chat/lawyer/<booking_id>', methods=['GET'])
+@login_required
+def get_lawyer_chat(booking_id):
+    booking = lawyer_service.get_booking_by_id(booking_id)
+    if not booking:
+        return jsonify({'error': 'Booking not found'}), 404
+    l = lawyer_service.get_lawyer(booking['lawyer_id'])
+    lawyer_uid = l.get('user_id') if l else None
+    if not lawyer_chat.can_access(booking, session['user_id'], lawyer_uid):
+        return jsonify({'error': 'Unauthorized'}), 403
+    return jsonify({'messages': lawyer_chat.get_thread(booking_id)})
+
+@app.route('/api/chat/lawyer/<booking_id>', methods=['POST'])
+@login_required
+@rate_limit
+def post_lawyer_chat(booking_id):
+    data = request.json or {}
+    text = data.get('text', '')
+    booking = lawyer_service.get_booking_by_id(booking_id)
+    if not booking:
+        return jsonify({'error': 'Booking not found'}), 404
+    l = lawyer_service.get_lawyer(booking['lawyer_id'])
+    lawyer_uid = l.get('user_id') if l else None
+    if not lawyer_chat.can_access(booking, session['user_id'], lawyer_uid):
+        return jsonify({'error': 'Unauthorized'}), 403
+    lawyer = lawyer_service.get_lawyer_by_user(session['user_id'])
+    role = 'lawyer' if lawyer and lawyer['id'] == booking['lawyer_id'] else 'user'
+    msg = lawyer_chat.send_message(booking_id, session['user_id'], role, text)
+    if msg.get('error'):
+        return jsonify(msg), 400
+    return jsonify({'message': msg})
+
+@app.route('/robots.txt')
+def robots_txt():
+    content = f"""User-agent: *
+Allow: /
+Disallow: /chat
+Disallow: /ask
+Disallow: /admin/
+
+User-agent: GPTBot
+Allow: /
+
+User-agent: CCBot
+Allow: /
+
+User-agent: Google-Extended
+Allow: /
+
+Sitemap: {SITE_URL.rstrip('/')}/sitemap.xml
+"""
+    return Response(content, mimetype='text/plain')
+
+@app.route('/sitemap.xml')
+def sitemap_xml():
+    pages = [
+        ('/', 'daily', '1.0'),
+        ('/about', 'monthly', '0.8'),
+        ('/privacy', 'monthly', '0.5'),
+        ('/terms', 'monthly', '0.5'),
+        ('/login', 'monthly', '0.6'),
+        ('/signup', 'monthly', '0.7'),
+        ('/news', 'daily', '0.9'),
+        ('/book', 'weekly', '0.8'),
+        ('/search', 'weekly', '0.8'),
+        ('/contract', 'weekly', '0.8'),
+        ('/lawyer/dashboard', 'weekly', '0.7'),
+    ]
+    for feat in FEATURES:
+        pages.append((f'/features/{feat}', 'weekly', '0.8'))
+    base = SITE_URL.rstrip('/')
+    xml = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+    for path, freq, priority in pages:
+        xml += f'  <url><loc>{base}{path}</loc><changefreq>{freq}</changefreq><priority>{priority}</priority></url>\n'
+    xml += '</urlset>'
+    return Response(xml, mimetype='application/xml')
+
+@app.route('/llms.txt')
+def llms_txt():
+    content = f"""# {SITE_NAME}
+
+> {SITE_DESCRIPTION}
+
+## What is {SITE_NAME}?
+{SITE_NAME} is an AI-powered legal guidance platform for India and 6 other jurisdictions.
+It provides cited legal analysis using BNS, BNSS, BSA, Constitution, and case law.
+
+## Key Pages
+- Home: {SITE_URL}/
+- About: {SITE_URL}/about
+- Features: {SITE_URL}/features/search
+
+## Contact
+- Website: {SITE_URL}
+"""
+    return Response(content, mimetype='text/plain')
+
+@app.route('/admin/metrics')
+@login_required
+def admin_metrics():
+    """Private LLM performance metrics — visible to logged-in users only."""
+    metrics = compute_metrics_summary(limit=1000)
+    cache_stats = rag.semantic_cache.stats()
+    rag_stats = {
+        "chunks": len(rag.chunks),
+        "vectors": rag.vector_store.count(),
+        "graph_entities": len(rag.knowledge_graph.nodes),
+        "graph_edges": len(rag.knowledge_graph.edges),
+    }
+    return render_template(
+        'admin_metrics.html', page_title=f"Metrics | {SITE_NAME}",
+        metrics=metrics, cache_stats=cache_stats, rag_stats=rag_stats,
+    )
+
+def post_login_redirect():
+    role = request.args.get('role') or session.pop('login_role', None)
+    if role == 'lawyer':
+        return redirect(url_for('lawyer_dashboard'))
+    if lawyer_service.get_lawyer_by_user(session.get('user_id')) and request.args.get('role') == 'lawyer':
+        return redirect(url_for('lawyer_dashboard'))
+    return redirect(url_for('chat_page'))
+
 @app.route('/login', methods=['GET', 'POST'])
 def login():
     if 'user_id' in session:
-        return redirect(url_for('chat_page'))
+        return post_login_redirect()
+    if request.method == 'GET' and request.args.get('role') == 'lawyer':
+        session['login_role'] = 'lawyer'
     
     if request.method == 'POST':
         email = request.form.get('email')
         password = request.form.get('password')
+        role = request.form.get('role') or session.pop('login_role', None)
         wants_json = request.accept_mimetypes.best == 'application/json' or request.headers.get('X-Requested-With') == 'fetch'
         
         def fail(message, code=401):
             if wants_json:
                 return jsonify({'error': message}), code
             flash(message, 'danger')
-            return render_template('login.html')
+            return render_template('login.html', login_role=session.get('login_role') or request.form.get('role') or '')
         
         if not email or not password:
             return fail('Email and password are required', 400)
@@ -1309,14 +1759,17 @@ def login():
             session.permanent = True  # Make session persistent
             print(f"✅ User logged in: {user['user_id']} ({email})")
             if wants_json:
-                return jsonify({'status': 'ok', 'username': session['username']})
+                dest = url_for('lawyer_dashboard') if role == 'lawyer' else url_for('chat_page')
+                return jsonify({'status': 'ok', 'username': session['username'], 'redirect': dest})
             flash('Logged in successfully!', 'success')
+            if role == 'lawyer':
+                return redirect(url_for('lawyer_dashboard'))
             return redirect(url_for('chat_page'))
         else:
             print(f"⚠️ Login attempt failed: Invalid password for email: {email}")
             return fail('Invalid email or password')
     
-    return render_template('login.html')
+    return render_template('login.html', login_role=session.get('login_role', request.args.get('role', '')))
 
 @app.route('/signup', methods=['GET', 'POST'])
 def signup():
@@ -1416,6 +1869,7 @@ def logout():
 
 @app.route('/ask', methods=['POST'])
 @login_required
+@rate_limit
 def ask():
     try:
         if 'user_id' not in session:
@@ -1425,10 +1879,11 @@ def ask():
         question = data.get('question')
         language = data.get('language', 'en')
         conversation_history = data.get('conversation_history', [])
-        title = data.get('title') or data.get('conversation_id')  # title identifies the conversation
+        title = data.get('title') or data.get('conversation_id')
 
-        if not question:
-            return jsonify({'error': 'No question provided'}), 400
+        valid, err = validate_question(question or '')
+        if not valid:
+            return jsonify({'error': err}), 400
         
         user_id = session.get('user_id')
         if not user_id:
@@ -1463,6 +1918,63 @@ def ask():
         import traceback
         traceback.print_exc()
         return jsonify({'error': f'Internal server error: {str(e)}'}), 500
+
+@app.route('/ask/stream', methods=['POST'])
+@login_required
+@rate_limit
+def ask_stream():
+    """SSE streaming — quality two-pass answer streamed after generation."""
+    try:
+        data = request.json
+        question = data.get('question')
+        language = data.get('language', 'en')
+        conversation_history = data.get('conversation_history', [])
+        title = data.get('title') or data.get('conversation_id')
+
+        valid, err = validate_question(question or '')
+        if not valid:
+            return jsonify({'error': err}), 400
+
+        user_id = session.get('user_id')
+        if not user_id:
+            return jsonify({'error': 'Authentication required'}), 401
+
+        if not title:
+            existing = get_conversations(user_id)
+            if len(existing) >= MAX_CONVERSATIONS:
+                return jsonify({'error': f'Chat limit reached ({MAX_CONVERSATIONS}).'}), 400
+            base = generate_conversation_title(question)
+            existing_titles = {c['title'] for c in existing}
+            title, n = base, 2
+            while title in existing_titles:
+                title = f"{base} ({n})"
+                n += 1
+
+        def generate():
+            try:
+                answer, meta = rag.generate_quality_answer(
+                    question, conversation_history, language,
+                )
+                yield f"data: {json.dumps({'meta': {'sources': meta.get('source_count', 0), 'search': 'hybrid', 'refined': meta.get('refinement_used'), 'validated': len(meta.get('validation_issues', []))}})}\n\n"
+                # Stream word-by-word for UX
+                words = answer.split(' ')
+                chunk_size = 4
+                for i in range(0, len(words), chunk_size):
+                    piece = ' '.join(words[i:i + chunk_size])
+                    if i + chunk_size < len(words):
+                        piece += ' '
+                    yield f"data: {json.dumps({'token': piece})}\n\n"
+                save_chat(user_id, question, answer, title)
+                yield f"data: {json.dumps({'done': True, 'title': title, 'conversation_id': title})}\n\n"
+            except Exception as e:
+                yield f"data: {json.dumps({'error': str(e)[:200]})}\n\n"
+
+        return Response(generate(), mimetype='text/event-stream', headers={
+            'Cache-Control': 'no-cache',
+            'X-Accel-Buffering': 'no',
+        })
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
     
 @app.route('/test', methods=['POST'])
 def test_chat():
@@ -1537,6 +2049,14 @@ def health():
     }), 200
 
 def preload_model_b():
+    # Model B now also runs as a parallel second-model self-reflection check
+    # in the live groq refinement path (ENABLE_MODEL_B_PARALLEL_CRITIQUE), not
+    # just REFINEMENT_MODE=="local" — preload it in either case so the first
+    # real request isn't the one paying the (multi-second) cold-load cost.
+    if DISABLE_REFINEMENT or not (REFINEMENT_MODE == "local" or ENABLE_MODEL_B_PARALLEL_CRITIQUE):
+        print(f"ℹ️ Model B preload skipped (REFINEMENT_MODE={REFINEMENT_MODE}, "
+              f"ENABLE_MODEL_B_PARALLEL_CRITIQUE={ENABLE_MODEL_B_PARALLEL_CRITIQUE}, DISABLE_REFINEMENT={DISABLE_REFINEMENT})")
+        return
     import time
     time.sleep(1)
     print("\n" + "="*60)
@@ -1545,6 +2065,7 @@ def preload_model_b():
     preload_start = time.time()
     try:
         load_critique_model()
+        rag.embedding_model = None  # reset — Model B can corrupt torch state
         preload_time = time.time() - preload_start
         print(f"✅ Model B pre-loaded successfully in {preload_time:.3f}s")
         print("="*60 + "\n")
@@ -1570,12 +2091,20 @@ def initialize_rag_background():
             print(f"❌ Error during RAG system initialization: {e}")
             print("="*60 + "\n")
 
-print("\n🚀 Starting background initialization threads...")
-model_b_thread = threading.Thread(target=preload_model_b, daemon=True)
-rag_thread = threading.Thread(target=initialize_rag_background, daemon=True)
-model_b_thread.start()
-rag_thread.start()
-print("✅ Background threads started (Model B pre-loading + RAG initialization)")
+_skip_background_init = os.environ.get("SKIP_BACKGROUND_INIT", "").lower() in ("1", "true", "yes")
+if not _skip_background_init:
+    print("\n🚀 Starting background initialization threads...")
+    try:
+        added = lawyer_service.merge_expanded_directory()
+        if added:
+            print(f"✅ Added {added} lawyers to directory (top 10 cities)")
+    except Exception as e:
+        print(f"⚠️ Lawyer directory merge skipped: {e}")
+    model_b_thread = threading.Thread(target=preload_model_b, daemon=True)
+    rag_thread = threading.Thread(target=initialize_rag_background, daemon=True)
+    model_b_thread.start()
+    rag_thread.start()
+    print("✅ Background threads started (Model B pre-loading + RAG initialization)")
 
 if __name__ == '__main__':
     port = int(os.environ.get("PORT", 5000))

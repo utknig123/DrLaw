@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 
 <head>
 
@@ -24,18 +24,18 @@
         href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;700&family=Cormorant+Garamond:wght@400;600;700&display=swap"
         rel="stylesheet">
 
-    <link
-        rel="stylesheet"
-        href="{{ url_for('static', filename='css/auth.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/theme.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/components.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/auth.css') }}">
 
     <style>
         .form-error{
             display:none;
             padding:12px 16px;
             border-radius:12px;
-            background:rgba(255,77,157,.08);
-            border:1px solid rgba(255,77,157,.35);
-            color:#ff9ec9;
+            background:rgba(219,39,119,.08);
+            border:1px solid rgba(219,39,119,.25);
+            color:var(--pink);
             font-size:14px;
             line-height:1.5;
         }
@@ -97,17 +97,8 @@
 </div>
 
     <nav class="auth-nav">
-
-    <a
-        href="{{ url_for('index') }}"
-        class="back-home">
-
-        ← Back to Home
-
-    </a>
-
-
-
+    <a href="{{ url_for('index') }}" class="back-home">← Back to Home</a>
+    <button class="theme-toggle compact" type="button"><span class="theme-icon">🌙</span><span class="theme-label">Dark</span></button>
 </nav>
 
     <!-- Background -->
@@ -147,12 +138,10 @@
         <!-- Login Card -->
         <div class="auth-card">
 
-            <h2>
-                Sign In
-            </h2>
+            <h2>Welcome to DrLaw</h2>
 
-            <!-- CORRECT FORM -->
             <form id="loginForm">
+                {% if login_role == 'lawyer' %}<input type="hidden" name="role" value="lawyer">{% endif %}
 
                 <div class="form-error" id="formError">
                     {%- with messages = get_flashed_messages(with_categories=true) -%}
@@ -210,8 +199,8 @@
     </div>
 
     <!-- Scripts -->
+    <script src="{{ url_for('static', filename='js/theme.js') }}"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
-
     <script src="{{ url_for('static', filename='js/auth.js') }}"></script>
 
 </body>

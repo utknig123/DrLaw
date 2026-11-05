@@ -6,12 +6,60 @@ services:
     plan: free
     rootDir: backend
     buildCommand: ./build.sh
-    startCommand: gunicorn wsgi:app --bind 0.0.0.0:$PORT --workers=2 --timeout=300
-    pythonVersion: 3.13.4
+    # One worker: Qdrant embedded mode only allows a single process, and the
+    # free instance has 512 MB of RAM.
+    startCommand: gunicorn wsgi:app --bind 0.0.0.0:$PORT --workers=1 --timeout=300
+    pythonVersion: 3.11.9
+    healthCheckPath: /health
     envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      - key: EMBEDDING_BACKEND
+        value: fastembed
+      - key: RERANK_BACKEND
+        value: fastembed
+      - key: ENABLE_MODEL_B_PARALLEL_CRITIQUE
+        value: "false"
+      - key: REFINEMENT_MODE
+        value: groq
+      - key: DISABLE_REFINEMENT
+        value: "false"
+      - key: FASTEMBED_CACHE_PATH
+        value: /opt/render/project/src/backend/.cache/fastembed
+      - key: SITE_NAME
+        value: DrLaw
+      - key: TRUST_PROXY
+        value: "1"
       - key: BACKEND_URL
         fromService:
           name: drlaw-backend
           type: web
           property: url
+      - key: SITE_URL
+        fromService:
+          name: drlaw-backend
+          type: web
+          property: url
+      - key: FRONTEND_URL
+        fromService:
+          name: drlaw-backend
+          type: web
+          property: url
+      - key: CORS_ORIGINS
+        fromService:
+          name: drlaw-backend
+          type: web
+          property: url
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_KEY
+        sync: false
+      - key: FLASK_SECRET_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
     autoDeploy: true

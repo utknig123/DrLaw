@@ -1,0 +1,51 @@
+<!-- SEO & meta tags — include in <head> of every public page -->
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="{{ meta_description | default(site_description) }}">
+<meta name="author" content="{{ site_name }} Legal Team">
+<meta name="robots" content="index, follow">
+<link rel="canonical" href="{{ canonical_url | default(site_url + request.path) }}">
+
+<!-- Open Graph -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="{{ site_name }}">
+<meta property="og:title" content="{{ page_title | default(site_name) }}">
+<meta property="og:description" content="{{ meta_description | default(site_description) }}">
+<meta property="og:url" content="{{ canonical_url | default(site_url + request.path) }}">
+<meta property="og:image" content="{{ site_url }}{{ url_for('static', filename='assets/og-image.png') }}">
+
+<!-- Twitter Card -->
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{{ page_title | default(site_name) }}">
+<meta name="twitter:description" content="{{ meta_description | default(site_description) }}">
+
+<!-- Theme -->
+<link rel="icon" href="{{ url_for('static', filename='assets/DrLaw.svg') }}" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Cormorant+Garamond:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/theme.css') }}">
+
+<!-- JSON-LD: Organization -->
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "Organization",
+  "name": "{{ site_name }}",
+  "url": "{{ site_url }}",
+  "logo": "{{ site_url }}{{ url_for('static', filename='assets/DrLaw.svg') }}",
+  "description": "{{ site_description | e }}",
+  "sameAs": [],
+  "contactPoint": {
+    "@type": "ContactPoint",
+    "contactType": "customer support",
+    "availableLanguage": ["English", "Hindi"]
+  }
+}
+</script>
+
+{% if faq_schema %}
+<script type="application/ld+json">
+{{ faq_schema | safe }}
+</script>
+{% endif %}

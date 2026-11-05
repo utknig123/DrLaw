@@ -1,0 +1,181 @@
+{% extends "base_feature.html" %}
+{% block content %}
+
+<section class="feature-hero">
+    <div class="eyebrow">📅 BOOK A LAWYER</div>
+    <h1>Find & Book Verified Lawyers</h1>
+    <p class="feature-lead">Choose a specialist, pick a time slot, and confirm your consultation</p>
+</section>
+
+<section class="feature-body">
+    <div class="feature-filters">
+        <select id="filterSpecialty">
+            <option value="">All Specialties</option>
+            <option value="Property" {% if specialty == 'Property' %}selected{% endif %}>Property</option>
+            <option value="Employment" {% if specialty == 'Employment' %}selected{% endif %}>Employment</option>
+            <option value="Family" {% if specialty == 'Family' %}selected{% endif %}>Family</option>
+            <option value="Criminal" {% if specialty == 'Criminal' %}selected{% endif %}>Criminal</option>
+            <option value="Consumer" {% if specialty == 'Consumer' %}selected{% endif %}>Consumer</option>
+            <option value="Corporate" {% if specialty == 'Corporate' %}selected{% endif %}>Corporate</option>
+        </select>
+        <select id="filterCity">
+            <option value="">All Cities</option>
+            <option value="Mumbai" {% if city == 'Mumbai' %}selected{% endif %}>Mumbai</option>
+            <option value="Delhi" {% if city == 'Delhi' %}selected{% endif %}>Delhi</option>
+            <option value="Bangalore" {% if city == 'Bangalore' %}selected{% endif %}>Bangalore</option>
+            <option value="Hyderabad" {% if city == 'Hyderabad' %}selected{% endif %}>Hyderabad</option>
+            <option value="Ahmedabad" {% if city == 'Ahmedabad' %}selected{% endif %}>Ahmedabad</option>
+        </select>
+        <button class="primary" id="filterBtn">Filter</button>
+    </div>
+
+    <div class="lawyer-grid" id="lawyerGrid">
+        {% for l in lawyers %}
+        <div class="lawyer-card" data-id="{{ l.id }}">
+            <div class="lawyer-card-head">
+                <div class="avatar-chip">{{ l.name[:1]|upper }}</div>
+                <div>
+                    <h3>{{ l.name }}</h3>
+                    <p class="lawyer-specialty">{{ l.specialty }}</p>
+                </div>
+            </div>
+            <p class="lawyer-meta">{{ l.city }} · {{ l.experience }} yrs experience</p>
+            <p class="lawyer-rating">⭐ {{ l.rating }} · ₹{{ l.fee }}/session</p>
+            {% if l.verified %}<span class="badge badge-accepted">✓ Verified</span>{% endif %}
+            <button class="primary book-btn" data-id="{{ l.id }}">Book Consultation</button>
+        </div>
+        {% else %}
+        <p class="empty-state">No lawyers match these filters. Try a different specialty or city.</p>
+        {% endfor %}
+    </div>
+
+    <div class="modal-overlay" id="bookingModal">
+        <div class="modal-panel">
+            <h2 id="modalTitle">Book Consultation</h2>
+            <div class="slot-list" id="slotList"></div>
+            <textarea id="bookingNotes" placeholder="Brief description of your legal issue..." rows="3"></textarea>
+            <div class="modal-actions">
+                <button class="primary" id="confirmBook">Confirm Booking</button>
+                <button type="button" class="btn-outline" id="closeModal">Cancel</button>
+            </div>
+            <p id="bookMsg" class="modal-msg"></p>
+        </div>
+    </div>
+
+    <h2 class="section-title">My Bookings & Chat</h2>
+    <div id="myBookings"><p class="empty-state">Loading your bookings…</p></div>
+</section>
+
+<script src="{{ url_for('static', filename='js/lawyer-chat.js') }}"></script>
+<script>
+let selectedLawyer = null, selectedSlot = null;
+
+document.getElementById('filterBtn').onclick = () => {
+    const s = document.getElementById('filterSpecialty').value;
+    const c = document.getElementById('filterCity').value;
+    window.location.href = `/book?specialty=${encodeURIComponent(s)}&city=${encodeURIComponent(c)}`;
+};
+
+document.querySelectorAll('.book-btn').forEach(btn => {
+    btn.onclick = async (e) => {
+        e.stopPropagation();
+        selectedLawyer = btn.dataset.id;
+        selectedSlot = null;
+        const modal = document.getElementById('bookingModal');
+        modal.classList.add('open');
+        const bookMsg = document.getElementById('bookMsg');
+        bookMsg.textContent = '';
+        bookMsg.className = 'modal-msg';
+        const slots = document.getElementById('slotList');
+        slots.innerHTML = '<p class="empty-state">Loading slots…</p>';
+        try {
+            const res = await fetch(`/api/lawyers/${selectedLawyer}/slots`, { credentials: 'include' });
+            if (!res.ok) throw new Error('Failed to load slots');
+            const data = await res.json();
+            const availableSlots = data.slots || [];
+            slots.innerHTML = availableSlots.map(s =>
+                `<button type="button" class="slot-btn" data-dt="${s.datetime}">${s.display}</button>`
+            ).join('') || '<p class="empty-state">No slots available this week.</p>';
+            document.querySelectorAll('.slot-btn').forEach(b => {
+                b.onclick = () => {
+                    document.querySelectorAll('.slot-btn').forEach(x => x.classList.remove('selected'));
+                    b.classList.add('selected');
+                    selectedSlot = b.dataset.dt;
+                };
+            });
+        } catch (err) {
+            slots.innerHTML = '<p class="empty-state text-danger">Could not load available slots. Please try again.</p>';
+        }
+    };
+});
+
+document.getElementById('closeModal').onclick = () => {
+    document.getElementById('bookingModal').classList.remove('open');
+};
+document.getElementById('bookingModal').addEventListener('click', (e) => {
+    if (e.target.id === 'bookingModal') e.target.classList.remove('open');
+});
+
+document.getElementById('confirmBook').onclick = async () => {
+    const bookMsg = document.getElementById('bookMsg');
+    if (!selectedLawyer || !selectedSlot) {
+        bookMsg.textContent = 'Select a time slot.';
+        bookMsg.className = 'modal-msg text-danger';
+        return;
+    }
+    const confirmBtn = document.getElementById('confirmBook');
+    confirmBtn.disabled = true;
+    try {
+        const res = await fetch('/api/bookings', {
+            method: 'POST', credentials: 'include',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ lawyer_id: selectedLawyer, datetime: selectedSlot, notes: document.getElementById('bookingNotes').value })
+        });
+        const d = await res.json();
+        bookMsg.textContent = d.message || (res.ok ? 'Booking confirmed!' : 'Booking failed. Please try again.');
+        bookMsg.className = 'modal-msg ' + (d.success ? 'text-success' : 'text-danger');
+        if (d.success) {
+            toast('Booking confirmed!');
+            setTimeout(() => { document.getElementById('bookingModal').classList.remove('open'); loadBookings(); }, 1200);
+        }
+    } catch (err) {
+        bookMsg.textContent = 'Network error. Please try again.';
+        bookMsg.className = 'modal-msg text-danger';
+    } finally {
+        confirmBtn.disabled = false;
+    }
+};
+
+async function loadBookings() {
+    const el = document.getElementById('myBookings');
+    try {
+        const res = await fetch('/api/bookings/mine', { credentials: 'include' });
+        if (!res.ok) throw new Error('Failed to load bookings');
+        const data = await res.json();
+        const bookings = data.bookings || [];
+        if (!bookings.length) {
+            el.innerHTML = '<p class="empty-state">No bookings yet. Book a consultation above to get started.</p>';
+            return;
+        }
+        el.innerHTML = bookings.map(b => `
+            <div class="booking-card ui-card" style="margin-bottom:16px;">
+                <div class="booking-card-head">
+                    <strong>${escapeBookingHtml(b.lawyer_name)}</strong>
+                    <span class="badge badge-${b.status === 'confirmed' ? 'accepted' : b.status === 'cancelled' ? 'cancelled' : 'pending'}">${escapeBookingHtml(b.status)}</span>
+                </div>
+                <p class="notes">${escapeBookingHtml(b.datetime)} · ₹${b.fee}</p>
+                <div id="chat_${b.id}"></div>
+            </div>`).join('');
+        bookings.forEach(b => initLawyerChat(b.id, `chat_${b.id}`));
+    } catch (err) {
+        el.innerHTML = '<p class="empty-state text-danger">Could not load your bookings. Please refresh the page.</p>';
+    }
+}
+
+function escapeBookingHtml(s) {
+    return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+loadBookings();
+</script>
+{% endblock %}

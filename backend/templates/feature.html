@@ -1,0 +1,20 @@
+{% extends "base_feature.html" %}
+{% block content %}
+<section class="feature-hero">
+    <div class="eyebrow">{{ feature_data.icon }} {{ feature_data.title | upper }}</div>
+    <h1>{{ feature_data.title }}</h1>
+    <p class="feature-lead">{{ feature_data.description }}</p>
+    {% if feature_data.coming_soon %}
+    <div class="coming-soon-badge">Coming Soon — Join the waitlist</div>
+    {% endif %}
+</section>
+<section class="feature-body">
+    {{ feature_data.body | safe }}
+</section>
+{% if not session.get('user_id') %}
+<section class="feature-cta">
+    <h2>Ready to get started?</h2>
+    <button class="primary" onclick="window.location.href='{{ url_for('signup') }}'">Create Free Account</button>
+</section>
+{% endif %}
+{% endblock %}
